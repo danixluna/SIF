@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Tipos y build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  base-de-datos:
+    name: Migraciones y pruebas (PostgreSQL ${{ matrix.postgres }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 15 es el mínimo del modelo (NULLS NOT DISTINCT); 17 es la versión de los proyectos nuevos de Supabase.
+        postgres: ["15", "17"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Las pruebas crean su propia base, aplican el shim de Supabase y todas las migraciones,
+      # y corren contra PostgreSQL real: CP-80, CP-83, CP-86, CP-87, RLS y bitácora.
+      - run: npm test
+      # El esquema de Drizzle debe coincidir con lo que dejan las migraciones.
+      - name: El esquema de Drizzle está al día
+        run: |
+          psql "$DATABASE_URL" -c "CREATE DATABASE sif_esquema"
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/sif_esquema npm run db:migrate -- --shim
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/sif_esquema npm run db:pull
+          git diff --exit-code -- src/db/generado || (echo "Corre npm run db:pull y sube src/db/generado" && exit 1)

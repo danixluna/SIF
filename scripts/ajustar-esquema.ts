@@ -1,0 +1,57 @@
+/**
+ * Paso posterior a `drizzle-kit pull` (npm run db:pull):
+ * - borra la migración SQL y la carpeta meta que genera drizzle-kit (las migraciones son las de db/migrations);
+ * - borra relations.ts: con las FK compuestas sale incompleto; las relaciones se declaran en cada módulo cuando hagan falta;
+ * - quita de cada tabla el bloque de llaves, índices, checks y políticas: drizzle-kit los lee mal con las FK
+ *   compuestas (invierte columnas y corta expresiones) y crean ciclos de tipos. La fuente de verdad de las
+ *   restricciones es db/migrations; el esquema de Drizzle solo da columnas y tipos para las consultas;
+ * - importa auth.users de Supabase, que drizzle-kit referencia pero no define (FK usuario.id → auth.users.id).
+ */
+import { readFile, rm, writeFile, readdir } from "node:fs/promises";
+import path from "node:path";
+
+const carpeta = path.resolve(import.meta.dirname, "..", "src", "db", "generado");
+
+for (const f of await readdir(carpeta)) {
+  if (f.endsWith(".sql") || f === "meta" || f === "relations.ts") await rm(path.join(carpeta, f), { recursive: true, force: true });
+}
+
+const archivo = path.join(carpeta, "schema.ts");
+let esquema = await readFile(archivo, "utf8");
+const importacion = 'import { authUsers as users } from "drizzle-orm/supabase";\n';
+if (/\busers\./.test(esquema) && !esquema.includes(importacion)) {
+  esquema = esquema.replace(/(import \{ sql \} from "drizzle-orm"\n)/, `$1${importacion}`);
+}
+// Quita el segundo argumento de pgTable(...): ", (table) => [ ... ]".
+function quitarExtras(texto: string): string {
+  const marca = "}, (table) => [";
+  let salida = "";
+  let i = 0;
+  for (;;) {
+    const j = texto.indexOf(marca, i);
+    if (j < 0) return salida + texto.slice(i);
+    salida += texto.slice(i, j + 1);
+    let k = j + marca.length;
+    let profundidad = 1;
+    let enCadena: string | null = null;
+    while (profundidad > 0) {
+      const c = texto[k];
+      if (enCadena) {
+        if (c === "\\") k++;
+        else if (c === enCadena) enCadena = null;
+      } else if (c === '"' || c === "'" || c === "`") enCadena = c;
+      else if (c === "[") profundidad++;
+      else if (c === "]") profundidad--;
+      k++;
+    }
+    i = k;
+  }
+}
+esquema = quitarExtras(esquema);
+if (!/\busers\./.test(esquema)) esquema = esquema.replace(importacion, "");
+esquema = esquema.replace(/^import \{[^}]*\} from "drizzle-orm\/pg-core"/m, (linea) => linea);
+
+const aviso = "// Generado con `npm run db:pull` a partir de db/migrations. No se edita a mano.\n";
+if (!esquema.startsWith(aviso)) esquema = aviso + esquema;
+await writeFile(archivo, esquema);
+console.log("esquema de Drizzle ajustado");

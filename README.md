@@ -10,17 +10,32 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 En análisis funcional.
+🚧 Sprint 0: esqueleto técnico. Esquema de base de datos, pruebas y CI listos; las pantallas llegan desde el Sprint 1.
+
+## Stack
+
+TypeScript, Next.js (App Router), PostgreSQL 15+ en Supabase (base de datos y autenticación), Drizzle ORM, Vitest y GitHub Actions. Las decisiones y sus motivos están en [docs/adr](docs/adr/README.md).
 
 ## Documentación
 
-- [Business Request](docs/BR.md)
-- [Alcance](docs/scope.md)
-- [Roadmap](docs/Roadmap.md)
+- [Documentos del dominio y versiones vigentes](docs/dominio/README.md)
+- [Decisiones de arquitectura (ADR)](docs/adr/README.md)
+- [Guía para sesiones de IA](CLAUDE.md)
+
+## Desarrollo local
+
+Necesitas Node 22 y un PostgreSQL 15 o superior.
+
+```bash
+npm ci
+cp .env.example .env            # ajusta DATABASE_URL
+npm run db:migrate -- --shim    # sin Supabase: aplica el shim y las migraciones
+npm run db:seed
+npm test                        # con DATABASE_URL hacia la base "postgres"; crea y borra su propia base
+npm run dev
+```
 
 ## Próximas fases
 
-- Definición de Épicos
-- Historias de Usuario
-- Modelo de Datos
-- Arquitectura
+- Sprint 0: servicio `confirmarTransaccion`, recálculo de saldos e inicio de sesión
+- Sprint 1: usuario, perfil y miembros, regla de reparto, contrapartes, cuentas y tarjetas
