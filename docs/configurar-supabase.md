@@ -13,9 +13,9 @@ Pasos que hace el dueño del producto. El repositorio es público: **ninguna lla
 En la configuración del proyecto (sección de API) copia:
 
 - La URL del proyecto → `NEXT_PUBLIC_SUPABASE_URL`
-- La llave pública (`anon` o "publishable") → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- La llave pública ("publishable", `sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (la `anon` anterior también sirve, como `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
 
-La llave secreta (`service_role` o "secret") no la necesita la app hoy. Si algún día se usa, va solo en el servidor como `SUPABASE_SERVICE_ROLE_KEY`, nunca con prefijo `NEXT_PUBLIC_`.
+La llave secreta ("secret", `sb_secret_…`, antes `service_role`) ignora la RLS y da acceso completo a la base. La app no la necesita hoy. No se comparte por chat ni correo; si algún día se usa, va solo en el servidor, nunca con prefijo `NEXT_PUBLIC_`. Si se expone, se revoca y se genera otra en la sección de llaves de API.
 
 ## 3. Base de datos
 
@@ -40,7 +40,7 @@ En la sección de autenticación:
 ## 5. Probar en local
 
 ```bash
-cp .env.example .env   # llena NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY y DATABASE_URL
+cp .env.example .env   # llena NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY y DATABASE_URL
 npm run dev
 ```
 
@@ -48,4 +48,4 @@ Abre `http://localhost:3000`: te manda a `/entrar`. Con tu correo y contraseña 
 
 ## 6. Despliegue (cuando se decida el ADR 0005)
 
-En el hosting (por ejemplo Vercel) se agregan `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `DATABASE_URL` solo si el servidor la usa, y nunca como variable pública.
+En el hosting (por ejemplo Vercel) se agregan `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `DATABASE_URL` solo si el servidor la usa, y nunca como variable pública.

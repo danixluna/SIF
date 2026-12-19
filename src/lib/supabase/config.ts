@@ -5,6 +5,7 @@
  */
 export function configSupabase(): { url: string; llaveAnonima: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const llaveAnonima = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Supabase llama "publishable" a la llave pública nueva (sb_publishable_…) y "anon" a la anterior; sirven igual.
+  const llaveAnonima = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && llaveAnonima ? { url, llaveAnonima } : null;
 }
