@@ -6,6 +6,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
+import { opcionesSsl } from "./migrate";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -13,7 +14,7 @@ if (!url) {
   process.exit(1);
 }
 const carpeta = path.resolve(import.meta.dirname, "..", "db", "seed");
-const sql = postgres(url, { max: 1, onnotice: () => {} });
+const sql = postgres(url, { max: 1, onnotice: () => {}, ...opcionesSsl(url) });
 try {
   for (const archivo of (await readdir(carpeta)).filter((f) => f.endsWith(".sql")).sort()) {
     const contenido = await readFile(path.join(carpeta, archivo), "utf8");

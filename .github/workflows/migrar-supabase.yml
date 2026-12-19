@@ -1,0 +1,44 @@
+name: Migrar Supabase
+
+# Aplica las migraciones pendientes y los catálogos en el proyecto de Supabase (ADR 0005).
+# Solo corre a mano: Actions → "Migrar Supabase" → Run workflow, escribiendo "migrar".
+# Usa el secreto SUPABASE_DATABASE_URL (cadena del "Session pooler", con la contraseña de la base);
+# se guarda en Settings → Secrets and variables → Actions y nunca se escribe en el código ni en un chat.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: 'Escribe "migrar" para aplicar las migraciones en Supabase'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrar-supabase
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    name: Migraciones y catálogos en Supabase
+    runs-on: ubuntu-latest
+    if: ${{ inputs.confirmar == 'migrar' }}
+    env:
+      DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+    steps:
+      - name: Revisar que exista el secreto
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secreto SUPABASE_DATABASE_URL (ver docs/configurar-supabase.md)"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Sin --shim: Supabase ya trae roles, el esquema auth y auth.uid().
+      - run: npm run db:migrate
+      - run: npm run db:seed

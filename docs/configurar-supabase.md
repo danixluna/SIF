@@ -19,14 +19,14 @@ La llave secreta ("secret", `sb_secret_…`, antes `service_role`) ignora la RLS
 
 ## 3. Base de datos
 
-1. En la sección de conexión a la base copia la cadena de **conexión directa** (o la del "session pooler" si tu red no tiene IPv6) y ponle tu contraseña → `DATABASE_URL` en tu `.env`.
-2. Haz un respaldo antes si la base ya tiene datos (ADR 0004).
-3. Aplica las migraciones y los catálogos, **sin** `--shim` (Supabase ya trae lo que el shim imita):
+Las tablas se crean con el flujo **Migrar Supabase** de GitHub Actions, sin escribir la contraseña en ningún chat ni archivo:
 
-   ```bash
-   npm run db:migrate
-   npm run db:seed
-   ```
+1. En Supabase, en la sección de conexión a la base, copia la cadena del **Session pooler** (la conexión directa solo funciona por IPv6 y GitHub Actions no lo usa) y ponle la contraseña de tu base en lugar de `[YOUR-PASSWORD]`.
+2. En GitHub, en el repositorio, ve a Settings → Secrets and variables → Actions → New repository secret. Nombre: `SUPABASE_DATABASE_URL`; valor: la cadena del paso anterior.
+3. En la pestaña Actions abre **Migrar Supabase**, pulsa Run workflow, elige la rama y escribe `migrar`. GitHub solo muestra un flujo manual cuando ya está en la rama principal (`main`), así que aparece después de fusionar el PR que lo trae. Aplica las migraciones pendientes y el catálogo de instituciones.
+4. Si la base ya tiene datos, haz un respaldo antes (ADR 0004). Correrlo dos veces no repite nada: cada migración se aplica una sola vez.
+
+En local también se puede, con la misma cadena en `DATABASE_URL` de tu `.env`: `npm run db:migrate` y `npm run db:seed`, **sin** `--shim` (Supabase ya trae lo que el shim imita).
 
 ## 4. Inicio de sesión
 
