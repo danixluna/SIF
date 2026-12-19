@@ -67,17 +67,18 @@ export async function crearCuenta(
   return id;
 }
 
-/** Inversión individual de A. */
+/** Inversión individual de A: capital 48,000 y valor 50,000 (el valor entra con un Ajuste del 01-ene, D2). */
 export async function crearInversion(sql: Sql, p: Perfil): Promise<string> {
   const id = randomUUID();
   await sql.begin(async (tx) => {
     await tx`INSERT INTO producto (id, perfil_id, tipo_producto, moneda, titularidad)
              VALUES (${id}, ${p.perfilId}, 'Inversion', 'MXN', 'Individual')`;
     await tx`INSERT INTO inversion (id, perfil_id, nombre, tipo, capital_invertido, valor_actual)
-             VALUES (${id}, ${p.perfilId}, 'CETES A', 'CETES', 48000, 50000)`;
+             VALUES (${id}, ${p.perfilId}, 'CETES A', 'CETES', 48000, 0)`;
     await tx`INSERT INTO producto_titular (producto_id, miembro_id, perfil_id, porcentaje)
              VALUES (${id}, ${p.a}, ${p.perfilId}, 100)`;
   });
+  await insertarTx(sql, p, { tipo: "Ajuste", destino: id, monto: "50000", fecha: "2027-01-01" });
   return id;
 }
 
@@ -100,7 +101,7 @@ type Tx = {
 
 /**
  * Inserta una transacción. Por defecto Confirmada, del 2027-01-14, ámbito Individual de A en Ingreso y Gasto.
- * Ojo: no mueve saldos; eso es de confirmarTransaccion (D2). Aquí se prueban las reglas de la base de datos.
+ * Si queda Confirmada, trg_transaccion_aplicar mueve los saldos en el mismo INSERT (D2).
  */
 export async function insertarTx(sql: Sql, p: Perfil, t: Tx): Promise<string> {
   const id = randomUUID();
@@ -131,4 +132,16 @@ export async function insertarTx(sql: Sql, p: Perfil, t: Tx): Promise<string> {
   };
   await sql`INSERT INTO transaccion ${sql(fila)}`;
   return id;
+}
+
+/** Saldo guardado de una cuenta, apartado, inversión (valor) o deuda (pendiente), como texto con 4 decimales. */
+export async function saldo(sql: Sql, tabla: "cuenta" | "apartado" | "inversion" | "deuda" | "meta_financiera", id: string) {
+  const columna = { cuenta: "saldo_actual", apartado: "saldo_actual", inversion: "valor_actual", deuda: "saldo_pendiente", meta_financiera: "monto_acumulado" }[tabla];
+  const [fila] = await sql<{ v: string }[]>`SELECT ${sql(columna)}::text AS v FROM ${sql(tabla)} WHERE id = ${id}`;
+  return fila!.v;
+}
+
+/** Diferencias que reporta el recálculo de saldos del perfil (vacío si todo cuadra). */
+export async function diferencias(sql: Sql, p: Perfil) {
+  return sql`SELECT * FROM sif.recalcular_saldos(${p.perfilId})`;
 }

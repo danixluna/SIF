@@ -36,6 +36,10 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Un Ajuste que revierte una transferencia entre monedas** cubre solo el lado de su producto, así que esa transferencia no queda revertida por completo con Ajustes en una sola cuenta. La forma prevista es la transferencia invertida.
 
+9. **Signo de un Ajuste en una deuda:** el saldo inicial de una deuda es un Ajuste con la deuda como **origen** (sube lo que se debe); con la deuda como destino, lo baja. Así una deuda se comporta igual que en un pago.
+10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
+11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
+
 ## Qué falta del Sprint 0
 
-Este primer paso deja el esquema, las pruebas y la CI. Faltan, del mismo Sprint 0 (Plan v0.8, 3.3): el servicio único `confirmarTransaccion` (mueve saldos, D2), el proceso de recálculo de saldos, el inicio de sesión con Supabase Auth, las vistas restantes del modelo y las pruebas negativas de CP-80 para cada fila de su tabla (hoy hay una muestra; la prueba general ya cubre todas las FK).
+Ya están el esquema, `confirmarTransaccion` con el recálculo de saldos (ADR 0008), las pruebas y la CI. Faltan, del mismo Sprint 0 (Plan v0.8, 3.3): el inicio de sesión con Supabase Auth y las pruebas negativas de CP-80 para cada fila de su tabla (hoy hay una muestra; la prueba general ya cubre todas las FK). Las vistas restantes del modelo llegan con sus sprints.

@@ -10,7 +10,7 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 Sprint 0: esqueleto técnico. Esquema de base de datos, pruebas y CI listos; las pantallas llegan desde el Sprint 1.
+🚧 Sprint 0: esqueleto técnico. Esquema de base de datos, servicio de saldos (`confirmarTransaccion`), pruebas y CI listos; las pantallas llegan desde el Sprint 1.
 
 ## Stack
 
@@ -37,5 +37,5 @@ npm run dev
 
 ## Próximas fases
 
-- Sprint 0: servicio `confirmarTransaccion`, recálculo de saldos e inicio de sesión
+- Sprint 0: inicio de sesión con Supabase Auth
 - Sprint 1: usuario, perfil y miembros, regla de reparto, contrapartes, cuentas y tarjetas

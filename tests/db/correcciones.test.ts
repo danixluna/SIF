@@ -3,8 +3,7 @@
  * Casos tomados de SIF_Escenarios_Prueba_v0.8: CP-86 (filas n, o, p y sus controles, caso 3 y caso 4),
  * CP-85/V-1 (ocurrencia reembolsada) y CP-87 (corrección de un Ajuste; condiciones 6 y 7).
  *
- * Estas pruebas miden reglas de la base de datos. No mueven saldos: eso es de confirmarTransaccion (D2);
- * donde el servicio pondría ocurrencia_vigente = false, la prueba lo hace a mano.
+ * Estas pruebas miden las reglas de vínculo; los saldos que resultan se prueban en saldos.test.ts.
  */
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
@@ -134,7 +133,9 @@ describe("Ocurrencias (V-1, CP-85 y CP-86 filas a a e)", () => {
     expect(repetida.detail).toBe(`transaccion_existente=${g18}`);
     await revertirConAjuste(g18, "300");
     await revertirConAjuste(g18, "200");
-    await sql`UPDATE transaccion SET ocurrencia_vigente = false WHERE id = ${g18}`; // lo hace confirmarTransaccion
+    // confirmarTransaccion la deja no vigente al completar la reversión total (X-01).
+    const [estado] = await sql<{ vigente: boolean }[]>`SELECT ocurrencia_vigente AS vigente FROM transaccion WHERE id = ${g18}`;
+    expect(estado!.vigente).toBe(false);
 
     const v1 = await rechaza(gasto("500", ocurrencia(concepto, "2027-01-18")), "SIFO1"); // V-1
     expect(v1.detail).toBe(`transaccion_existente=${g18}`);

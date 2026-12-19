@@ -1,0 +1,71 @@
+/**
+ * confirmarTransaccion (D2): el servicio único que registra y confirma transacciones.
+ *
+ * Los saldos los mueve la base de datos en el mismo INSERT o UPDATE (trg_transaccion_aplicar →
+ * sif.aplicar_transaccion), así ningún otro camino puede cambiarlos (docs/adr/0008-confirmar-transaccion.md).
+ * Este módulo agrupa en una sola transacción de base de datos el alta y sus filas hijas
+ * (reparto y cuentas por cobrar), que después de confirmar ya no cambian (P-02).
+ * Los montos viajan como texto con hasta 4 decimales: nunca como number de JavaScript (RT-04).
+ */
+import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { cuentaPorCobrar, transaccion, transaccionReparto } from "@/db/generado/schema";
+
+type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
+export type NuevaTransaccion = typeof transaccion.$inferInsert;
+
+export interface Hijas {
+  reparto?: Omit<typeof transaccionReparto.$inferInsert, "transaccionId" | "perfilId">[];
+  cuentasPorCobrar?: Omit<typeof cuentaPorCobrar.$inferInsert, "transaccionId" | "perfilId">[];
+}
+
+const MONTO = /^\d{1,15}(\.\d{1,4})?$/;
+
+function validarMontos(t: Partial<NuevaTransaccion>) {
+  for (const campo of ["montoReal", "montoEsperado", "montoDestino"] as const) {
+    const v = t[campo];
+    if (v != null && !MONTO.test(v)) throw new Error(`${campo} debe ser texto con hasta 4 decimales (recibí ${v})`);
+  }
+}
+
+/**
+ * Registra una transacción (Planeada o Confirmada) con sus filas hijas, en una sola transacción de base de datos.
+ * Si queda Confirmada, los saldos cambian en el mismo paso. Devuelve el Id.
+ */
+export async function registrarTransaccion(db: Db, datos: NuevaTransaccion, hijas: Hijas = {}): Promise<string> {
+  validarMontos(datos);
+  return db.transaction(async (tx) => {
+    const [fila] = await tx
+      .insert(transaccion)
+      .values({ ...datos, moneda: datos.moneda ?? "MXN" }) // la moneda real la pone la base (P1-15)
+      .returning({ id: transaccion.id });
+    const id = fila!.id;
+    if (hijas.reparto?.length || hijas.cuentasPorCobrar?.length) {
+      await tx.execute(sql`SELECT sif.permitir_hijas(${id}::uuid)`);
+      if (hijas.reparto?.length) {
+        await tx.insert(transaccionReparto).values(hijas.reparto.map((r) => ({ ...r, transaccionId: id, perfilId: datos.perfilId })));
+      }
+      if (hijas.cuentasPorCobrar?.length) {
+        await tx.insert(cuentaPorCobrar).values(hijas.cuentasPorCobrar.map((c) => ({ ...c, transaccionId: id, perfilId: datos.perfilId })));
+      }
+    }
+    return id;
+  });
+}
+
+/** Confirma una Planeada con su fecha y monto reales (y, entre monedas, monto destino y tipo de cambio). */
+export async function confirmarPlaneada(
+  db: Db,
+  c: { perfilId: string; id: string; fechaReal: string; montoReal: string; montoDestino?: string; tipoCambio?: string },
+) {
+  validarMontos({ montoReal: c.montoReal, montoDestino: c.montoDestino });
+  await db.execute(sql`SELECT sif.confirmar_planeada(${c.perfilId}::uuid, ${c.id}::uuid, ${c.fechaReal}::date,
+    ${c.montoReal}::numeric, ${c.montoDestino ?? null}::numeric, ${c.tipoCambio ?? null}::numeric)`);
+}
+
+/** Diferencias entre los saldos guardados y los que dan las transacciones confirmadas (vacío si todo cuadra). */
+export async function recalcularSaldos(db: Db, perfilId: string) {
+  const filas = await db.execute(sql`SELECT tabla, registro_id, guardado::text, calculado::text, diferencia::text
+                                       FROM sif.recalcular_saldos(${perfilId}::uuid)`);
+  return filas as unknown as { tabla: string; registro_id: string; guardado: string; calculado: string; diferencia: string }[];
+}
