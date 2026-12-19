@@ -49,6 +49,49 @@ export const tipoTarjeta = pgEnum("tipo_tarjeta", ['Debito', 'Credito', 'Adicion
 export const tipoTransaccion = pgEnum("tipo_transaccion", ['Ingreso', 'Gasto', 'Transferencia', 'Ajuste'])
 export const titularidad = pgEnum("titularidad", ['Individual', 'Mancomunada'])
 
+export const adjunto = pgTable("adjunto", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	transaccionId: uuid("transaccion_id").notNull(),
+	nombreArchivo: text("nombre_archivo").notNull(),
+	tipoContenido: text("tipo_contenido").notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	tamanoBytes: bigint("tamano_bytes", { mode: "number" }).notNull(),
+	rutaAlmacenamiento: text("ruta_almacenamiento").notNull(),
+	fechaCarga: timestamp("fecha_carga", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
+export const apartado = pgTable("apartado", {
+	id: uuid().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	tipoProducto: tipoProducto("tipo_producto").default('Apartado').notNull(),
+	cuentaPadreId: uuid("cuenta_padre_id").notNull(),
+	nombre: text().notNull(),
+	saldoActual: numeric("saldo_actual", { precision: 19, scale:  4 }).default('0').notNull(),
+});
+
+export const avisoEstadoCuenta = pgTable("aviso_estado_cuenta", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	estadoCuentaTarjetaId: uuid("estado_cuenta_tarjeta_id").notNull(),
+	tipoAviso: tipoAviso("tipo_aviso").notNull(),
+	faltaMinimo: numeric("falta_minimo", { precision: 19, scale:  4 }).notNull(),
+	fechaEnvio: timestamp("fecha_envio", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
+export const bitacoraCambio = pgTable("bitacora_cambio", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "bitacora_cambio_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	perfilId: uuid("perfil_id").notNull(),
+	entidad: text().notNull(),
+	registroId: text("registro_id").notNull(),
+	accion: accionBitacora().notNull(),
+	campo: text(),
+	valorAnterior: jsonb("valor_anterior"),
+	valorNuevo: jsonb("valor_nuevo"),
+	fechaHora: timestamp("fecha_hora", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	usuarioId: uuid("usuario_id").notNull(),
+});
 
 export const categoria = pgTable("categoria", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
@@ -63,82 +106,23 @@ export const categoria = pgTable("categoria", {
 	estado: estadoRegistro().default('Activo').notNull(),
 });
 
-export const tipoCambio = pgTable("tipo_cambio", {
+export const conceptoPresupuestal = pgTable("concepto_presupuestal", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	fecha: date().notNull(),
-	mxnPorUsd: numeric("mxn_por_usd", { precision: 18, scale:  6 }).notNull(),
-	fuente: fuenteTipoCambio().default('Manual').notNull(),
-});
-
-export const servicio = pgTable("servicio", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	proveedorId: uuid("proveedor_id").notNull(),
+	presupuestoId: uuid("presupuesto_id").notNull(),
 	nombre: text().notNull(),
-	tipo: tipoServicio().notNull(),
-	fechaContratacion: date("fecha_contratacion"),
-	fechaPago: date("fecha_pago").notNull(),
-	periodicidad: periodicidad().notNull(),
-	metodoPago: text("metodo_pago"),
-	importeActual: numeric("importe_actual", { precision: 19, scale:  4 }).notNull(),
-	ambitoPredeterminado: ambito("ambito_predeterminado").default('Compartido').notNull(),
-	miembroPredeterminadoId: uuid("miembro_predeterminado_id"),
-	necesidad: necesidad().notNull(),
-	tipoContrato: tipoContrato("tipo_contrato").default('Indeterminado').notNull(),
-	fechaFinContrato: date("fecha_fin_contrato"),
-	plazoMinimo: text("plazo_minimo"),
-	renovacionAutomatica: boolean("renovacion_automatica").default(false).notNull(),
-	penalizable: boolean().default(false).notNull(),
-	condicionesCancelacion: text("condiciones_cancelacion"),
-	metodoCalculoPenalizacion: text("metodo_calculo_penalizacion"),
-	estado: estadoRegistro().default('Activo').notNull(),
-});
-
-export const gastoEstimadoDependiente = pgTable("gasto_estimado_dependiente", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	dependienteId: uuid("dependiente_id").notNull(),
-	nombre: text().notNull(),
-	importeEsperado: numeric("importe_esperado", { precision: 19, scale:  4 }).notNull(),
-	periodicidad: periodicidad().notNull(),
+	tipo: tipoConceptoPresupuestal().notNull(),
 	categoriaId: uuid("categoria_id").notNull(),
-	esencial: boolean().default(false).notNull(),
+	miembroId: uuid("miembro_id"),
+	montoEsperado: numeric("monto_esperado", { precision: 19, scale:  4 }).notNull(),
+	periodicidad: periodicidad().default('Mensual').notNull(),
+	prioridad: text(),
+	obligatorio: boolean().default(false).notNull(),
 	estado: estadoRegistro().default('Activo').notNull(),
-});
-
-export const usuario = pgTable("usuario", {
-	id: uuid().primaryKey().notNull(),
-	nombreUsuario: text("nombre_usuario").notNull(),
-	nombreParaMostrar: text("nombre_para_mostrar"),
-});
-
-export const perfilFinanciero = pgTable("perfil_financiero", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	usuarioId: uuid("usuario_id").notNull(),
-	nombre: text().notNull(),
-	liquidacionActiva: boolean("liquidacion_activa").default(false).notNull(),
-	periodoLiquidacion: periodoLiquidacion("periodo_liquidacion"),
-	fechaInicioLiquidacion: date("fecha_inicio_liquidacion"),
-	estado: estadoRegistro().default('Activo').notNull(),
-});
-
-export const institucionFinanciera = pgTable("institucion_financiera", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	nombre: text().notNull(),
-	tipo: tipoInstitucion().notNull(),
-	estado: estadoRegistro().default('Activo').notNull(),
-});
-
-export const miembro = pgTable("miembro", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	nombre: text().notNull(),
-	rol: rolMiembro().notNull(),
-	rfc: text(),
-	regimenFiscal: text("regimen_fiscal"),
-	ocupacion: text(),
-	estado: estadoRegistro().default('Activo').notNull(),
+	metaFinancieraId: uuid("meta_financiera_id"),
+	servicioId: uuid("servicio_id"),
+	deudaId: uuid("deuda_id"),
+	modalidadDeuda: modalidadDeuda("modalidad_deuda"),
 });
 
 export const contraparte = pgTable("contraparte", {
@@ -150,19 +134,30 @@ export const contraparte = pgTable("contraparte", {
 	estado: estadoRegistro().default('Activo').notNull(),
 });
 
-export const etiqueta = pgTable("etiqueta", {
+export const corteLiquidacion = pgTable("corte_liquidacion", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	nombre: text().notNull(),
+	fechaInicio: date("fecha_inicio").notNull(),
+	fechaFin: date("fecha_fin").notNull(),
+	estado: estadoCorte().default('Abierto').notNull(),
+	fechaCierre: timestamp("fecha_cierre", { withTimezone: true, mode: 'string' }),
 });
 
-export const producto = pgTable("producto", {
+export const corteLiquidacionMiembro = pgTable("corte_liquidacion_miembro", {
+	corteLiquidacionId: uuid("corte_liquidacion_id").notNull(),
+	miembroId: uuid("miembro_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	saldoNeto: numeric("saldo_neto", { precision: 19, scale:  4 }).notNull(),
+});
+
+export const corteObligacion = pgTable("corte_obligacion", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	tipoProducto: tipoProducto("tipo_producto").notNull(),
-	moneda: moneda().notNull(),
-	titularidad: titularidad().notNull(),
-	estado: estadoProducto().default('Activo').notNull(),
+	corteLiquidacionId: uuid("corte_liquidacion_id").notNull(),
+	deudorMiembroId: uuid("deudor_miembro_id").notNull(),
+	acreedorMiembroId: uuid("acreedor_miembro_id").notNull(),
+	monto: numeric({ precision: 19, scale:  4 }).notNull(),
+	transaccionId: uuid("transaccion_id").notNull(),
 });
 
 export const cuenta = pgTable("cuenta", {
@@ -180,27 +175,35 @@ export const cuenta = pgTable("cuenta", {
 	baseCalculoRendimiento: baseCalculoRendimiento("base_calculo_rendimiento"),
 });
 
-export const apartado = pgTable("apartado", {
-	id: uuid().primaryKey().notNull(),
+export const cuentaPorCobrar = pgTable("cuenta_por_cobrar", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	tipoProducto: tipoProducto("tipo_producto").default('Apartado').notNull(),
-	cuentaPadreId: uuid("cuenta_padre_id").notNull(),
-	nombre: text().notNull(),
-	saldoActual: numeric("saldo_actual", { precision: 19, scale:  4 }).default('0').notNull(),
+	transaccionId: uuid("transaccion_id").notNull(),
+	contraparteId: uuid("contraparte_id").notNull(),
+	monto: numeric({ precision: 19, scale:  4 }).notNull(),
+	fechaCompromiso: date("fecha_compromiso"),
+	estado: estadoCuentaPorCobrar().default('Pendiente').notNull(),
+	montoCondonado: numeric("monto_condonado", { precision: 19, scale:  4 }),
+	fechaCondonacion: date("fecha_condonacion"),
+	notas: text(),
 });
 
-export const inversion = pgTable("inversion", {
-	id: uuid().primaryKey().notNull(),
+export const cuentaPorCobrarAjuste = pgTable("cuenta_por_cobrar_ajuste", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	tipoProducto: tipoProducto("tipo_producto").default('Inversion').notNull(),
+	cuentaPorCobrarId: uuid("cuenta_por_cobrar_id").notNull(),
+	transaccionReversionId: uuid("transaccion_reversion_id").notNull(),
+	monto: numeric({ precision: 19, scale:  4 }).notNull(),
+	fecha: date().notNull(),
+});
+
+export const dependiente = pgTable("dependiente", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
 	nombre: text().notNull(),
-	institucionFinancieraId: uuid("institucion_financiera_id"),
-	tipo: tipoInversion().notNull(),
-	capitalInvertido: numeric("capital_invertido", { precision: 19, scale:  4 }).default('0').notNull(),
-	valorActual: numeric("valor_actual", { precision: 19, scale:  4 }).default('0').notNull(),
-	fechaValuacion: date("fecha_valuacion"),
-	liquidez: text(),
-	nivelRiesgo: text("nivel_riesgo"),
+	tipo: tipoDependiente().notNull(),
+	estado: estadoRegistro().default('Activo').notNull(),
+	notas: text(),
 });
 
 export const deuda = pgTable("deuda", {
@@ -224,56 +227,61 @@ export const deuda = pgTable("deuda", {
 	limiteCredito: numeric("limite_credito", { precision: 19, scale:  4 }),
 });
 
-export const tarjeta = pgTable("tarjeta", {
+export const estadoCuentaTarjeta = pgTable("estado_cuenta_tarjeta", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	productoId: uuid("producto_id").notNull(),
-	titularMiembroId: uuid("titular_miembro_id").notNull(),
-	tipoTarjeta: tipoTarjeta("tipo_tarjeta").notNull(),
-	modalidad: modalidadTarjeta().notNull(),
-	terminacion: char({ length: 4 }).notNull(),
-	alias: text(),
-	estado: estadoRegistro().default('Activo').notNull(),
+	deudaId: uuid("deuda_id").notNull(),
+	fechaInicioPeriodo: date("fecha_inicio_periodo").notNull(),
+	fechaCorte: date("fecha_corte").notNull(),
+	fechaLimitePago: date("fecha_limite_pago").notNull(),
+	saldoAlCorte: numeric("saldo_al_corte", { precision: 19, scale:  4 }).notNull(),
+	interesesPeriodo: numeric("intereses_periodo", { precision: 19, scale:  4 }).default('0').notNull(),
+	limiteCreditoAlCorte: numeric("limite_credito_al_corte", { precision: 19, scale:  4 }),
+	pagoMinimoSugerido: numeric("pago_minimo_sugerido", { precision: 19, scale:  4 }).notNull(),
+	pagoMinimo: numeric("pago_minimo", { precision: 19, scale:  4 }).notNull(),
+	pagoNoGenerarIntereses: numeric("pago_no_generar_intereses", { precision: 19, scale:  4 }),
+	saldoBancoAlCorte: numeric("saldo_banco_al_corte", { precision: 19, scale:  4 }),
+	estado: estadoEstadoCuenta().default('Estimado').notNull(),
+	fechaConfirmacion: timestamp("fecha_confirmacion", { withTimezone: true, mode: 'string' }),
 });
 
-export const dependiente = pgTable("dependiente", {
+export const etiqueta = pgTable("etiqueta", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
 	nombre: text().notNull(),
-	tipo: tipoDependiente().notNull(),
-	estado: estadoRegistro().default('Activo').notNull(),
-	notas: text(),
 });
 
-export const nomina = pgTable("nomina", {
+export const gastoEstimadoDependiente = pgTable("gasto_estimado_dependiente", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	miembroId: uuid("miembro_id").notNull(),
-	empleadorId: uuid("empleador_id").notNull(),
+	dependienteId: uuid("dependiente_id").notNull(),
+	nombre: text().notNull(),
+	importeEsperado: numeric("importe_esperado", { precision: 19, scale:  4 }).notNull(),
 	periodicidad: periodicidad().notNull(),
-	metodoPago: text("metodo_pago"),
-	cuentaDepositoId: uuid("cuenta_deposito_id"),
+	categoriaId: uuid("categoria_id").notNull(),
+	esencial: boolean().default(false).notNull(),
+	estado: estadoRegistro().default('Activo').notNull(),
 });
 
-export const reciboNomina = pgTable("recibo_nomina", {
+export const institucionFinanciera = pgTable("institucion_financiera", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	nominaId: uuid("nomina_id").notNull(),
-	fecha: date().notNull(),
-	netoCalculado: numeric("neto_calculado", { precision: 19, scale:  4 }).default('0').notNull(),
-	netoPagado: numeric("neto_pagado", { precision: 19, scale:  4 }).notNull(),
-	diferencia: numeric({ precision: 19, scale:  4 }).generatedAlwaysAs(sql`(neto_pagado - neto_calculado)`),
-	notaDiferencia: text("nota_diferencia"),
+	nombre: text().notNull(),
+	tipo: tipoInstitucion().notNull(),
+	estado: estadoRegistro().default('Activo').notNull(),
 });
 
-export const reciboNominaConcepto = pgTable("recibo_nomina_concepto", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
+export const inversion = pgTable("inversion", {
+	id: uuid().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	reciboNominaId: uuid("recibo_nomina_id").notNull(),
-	naturaleza: naturalezaConcepto().notNull(),
-	concepto: conceptoNomina().notNull(),
-	descripcion: text(),
-	monto: numeric({ precision: 19, scale:  4 }).notNull(),
+	tipoProducto: tipoProducto("tipo_producto").default('Inversion').notNull(),
+	nombre: text().notNull(),
+	institucionFinancieraId: uuid("institucion_financiera_id"),
+	tipo: tipoInversion().notNull(),
+	capitalInvertido: numeric("capital_invertido", { precision: 19, scale:  4 }).default('0').notNull(),
+	valorActual: numeric("valor_actual", { precision: 19, scale:  4 }).default('0').notNull(),
+	fechaValuacion: date("fecha_valuacion"),
+	liquidez: text(),
+	nivelRiesgo: text("nivel_riesgo"),
 });
 
 export const metaFinanciera = pgTable("meta_financiera", {
@@ -301,6 +309,37 @@ export const metaFinanciera = pgTable("meta_financiera", {
 	montoSugerido: numeric("monto_sugerido", { precision: 19, scale:  4 }),
 });
 
+export const miembro = pgTable("miembro", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	nombre: text().notNull(),
+	rol: rolMiembro().notNull(),
+	rfc: text(),
+	regimenFiscal: text("regimen_fiscal"),
+	ocupacion: text(),
+	estado: estadoRegistro().default('Activo').notNull(),
+});
+
+export const nomina = pgTable("nomina", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	miembroId: uuid("miembro_id").notNull(),
+	empleadorId: uuid("empleador_id").notNull(),
+	periodicidad: periodicidad().notNull(),
+	metodoPago: text("metodo_pago"),
+	cuentaDepositoId: uuid("cuenta_deposito_id"),
+});
+
+export const perfilFinanciero = pgTable("perfil_financiero", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	usuarioId: uuid("usuario_id").notNull(),
+	nombre: text().notNull(),
+	liquidacionActiva: boolean("liquidacion_activa").default(false).notNull(),
+	periodoLiquidacion: periodoLiquidacion("periodo_liquidacion"),
+	fechaInicioLiquidacion: date("fecha_inicio_liquidacion"),
+	estado: estadoRegistro().default('Activo').notNull(),
+});
+
 export const presupuesto = pgTable("presupuesto", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
@@ -309,23 +348,41 @@ export const presupuesto = pgTable("presupuesto", {
 	fechaCreacion: timestamp("fecha_creacion", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 });
 
-export const conceptoPresupuestal = pgTable("concepto_presupuestal", {
+export const producto = pgTable("producto", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	presupuestoId: uuid("presupuesto_id").notNull(),
-	nombre: text().notNull(),
-	tipo: tipoConceptoPresupuestal().notNull(),
-	categoriaId: uuid("categoria_id").notNull(),
-	miembroId: uuid("miembro_id"),
-	montoEsperado: numeric("monto_esperado", { precision: 19, scale:  4 }).notNull(),
-	periodicidad: periodicidad().default('Mensual').notNull(),
-	prioridad: text(),
-	obligatorio: boolean().default(false).notNull(),
-	estado: estadoRegistro().default('Activo').notNull(),
-	metaFinancieraId: uuid("meta_financiera_id"),
-	servicioId: uuid("servicio_id"),
-	deudaId: uuid("deuda_id"),
-	modalidadDeuda: modalidadDeuda("modalidad_deuda"),
+	tipoProducto: tipoProducto("tipo_producto").notNull(),
+	moneda: moneda().notNull(),
+	titularidad: titularidad().notNull(),
+	estado: estadoProducto().default('Activo').notNull(),
+});
+
+export const productoTitular = pgTable("producto_titular", {
+	productoId: uuid("producto_id").notNull(),
+	miembroId: uuid("miembro_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	porcentaje: numeric({ precision: 5, scale:  2 }).notNull(),
+});
+
+export const reciboNomina = pgTable("recibo_nomina", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	nominaId: uuid("nomina_id").notNull(),
+	fecha: date().notNull(),
+	netoCalculado: numeric("neto_calculado", { precision: 19, scale:  4 }).default('0').notNull(),
+	netoPagado: numeric("neto_pagado", { precision: 19, scale:  4 }).notNull(),
+	diferencia: numeric({ precision: 19, scale:  4 }).generatedAlwaysAs(sql`(neto_pagado - neto_calculado)`),
+	notaDiferencia: text("nota_diferencia"),
+});
+
+export const reciboNominaConcepto = pgTable("recibo_nomina_concepto", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	reciboNominaId: uuid("recibo_nomina_id").notNull(),
+	naturaleza: naturalezaConcepto().notNull(),
+	concepto: conceptoNomina().notNull(),
+	descripcion: text(),
+	monto: numeric({ precision: 19, scale:  4 }).notNull(),
 });
 
 export const reglaReparto = pgTable("regla_reparto", {
@@ -334,13 +391,122 @@ export const reglaReparto = pgTable("regla_reparto", {
 	vigenteDesde: date("vigente_desde").notNull(),
 });
 
-export const corteLiquidacion = pgTable("corte_liquidacion", {
+export const reglaRepartoMiembro = pgTable("regla_reparto_miembro", {
+	reglaRepartoId: uuid("regla_reparto_id").notNull(),
+	miembroId: uuid("miembro_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	porcentaje: numeric({ precision: 5, scale:  2 }).notNull(),
+});
+
+export const servicio = pgTable("servicio", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-	fechaInicio: date("fecha_inicio").notNull(),
-	fechaFin: date("fecha_fin").notNull(),
-	estado: estadoCorte().default('Abierto').notNull(),
-	fechaCierre: timestamp("fecha_cierre", { withTimezone: true, mode: 'string' }),
+	proveedorId: uuid("proveedor_id").notNull(),
+	nombre: text().notNull(),
+	tipo: tipoServicio().notNull(),
+	fechaContratacion: date("fecha_contratacion"),
+	fechaPago: date("fecha_pago").notNull(),
+	periodicidad: periodicidad().notNull(),
+	metodoPago: text("metodo_pago"),
+	importeActual: numeric("importe_actual", { precision: 19, scale:  4 }).notNull(),
+	ambitoPredeterminado: ambito("ambito_predeterminado").default('Compartido').notNull(),
+	miembroPredeterminadoId: uuid("miembro_predeterminado_id"),
+	necesidad: necesidad().notNull(),
+	tipoContrato: tipoContrato("tipo_contrato").default('Indeterminado').notNull(),
+	fechaFinContrato: date("fecha_fin_contrato"),
+	plazoMinimo: text("plazo_minimo"),
+	renovacionAutomatica: boolean("renovacion_automatica").default(false).notNull(),
+	penalizable: boolean().default(false).notNull(),
+	condicionesCancelacion: text("condiciones_cancelacion"),
+	metodoCalculoPenalizacion: text("metodo_calculo_penalizacion"),
+	estado: estadoRegistro().default('Activo').notNull(),
+});
+
+export const snapshotApartadoDetalle = pgTable("snapshot_apartado_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	apartadoId: uuid("apartado_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	saldo: numeric({ precision: 19, scale:  4 }).notNull(),
+});
+
+export const snapshotCuentaDetalle = pgTable("snapshot_cuenta_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	cuentaId: uuid("cuenta_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	saldo: numeric({ precision: 19, scale:  4 }).notNull(),
+});
+
+export const snapshotDeudaDetalle = pgTable("snapshot_deuda_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	deudaId: uuid("deuda_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	saldoPendiente: numeric("saldo_pendiente", { precision: 19, scale:  4 }).notNull(),
+});
+
+export const snapshotFinanciero = pgTable("snapshot_financiero", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	fechaSnapshot: date("fecha_snapshot").notNull(),
+	saldoTotalCuentas: numeric("saldo_total_cuentas", { precision: 19, scale:  4 }).notNull(),
+	saldoDisponible: numeric("saldo_disponible", { precision: 19, scale:  4 }).notNull(),
+	saldoTotalApartados: numeric("saldo_total_apartados", { precision: 19, scale:  4 }).notNull(),
+	valorTotalInversiones: numeric("valor_total_inversiones", { precision: 19, scale:  4 }).notNull(),
+	saldoTotalDeudas: numeric("saldo_total_deudas", { precision: 19, scale:  4 }).notNull(),
+	totalIngresosDia: numeric("total_ingresos_dia", { precision: 19, scale:  4 }).notNull(),
+	totalGastosDia: numeric("total_gastos_dia", { precision: 19, scale:  4 }).notNull(),
+	totalTransferenciasDia: numeric("total_transferencias_dia", { precision: 19, scale:  4 }).notNull(),
+	patrimonioFinanciero: numeric("patrimonio_financiero", { precision: 19, scale:  4 }).notNull(),
+	saldoPorCobrarTerceros: numeric("saldo_por_cobrar_terceros", { precision: 19, scale:  4 }).default('0').notNull(),
+	saldoPorCobrarMiembros: numeric("saldo_por_cobrar_miembros", { precision: 19, scale:  4 }),
+	tipoCambioUsdMxnAplicado: numeric("tipo_cambio_usd_mxn_aplicado", { precision: 18, scale:  6 }),
+	tipoCambioEsDeFechaAnterior: boolean("tipo_cambio_es_de_fecha_anterior").default(false).notNull(),
+	estadoEmocional: text("estado_emocional"),
+	comentarioEmocional: text("comentario_emocional"),
+});
+
+export const snapshotInversionDetalle = pgTable("snapshot_inversion_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	inversionId: uuid("inversion_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	valorActual: numeric("valor_actual", { precision: 19, scale:  4 }).notNull(),
+});
+
+export const snapshotMetaFinancieraDetalle = pgTable("snapshot_meta_financiera_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	metaFinancieraId: uuid("meta_financiera_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	montoAcumulado: numeric("monto_acumulado", { precision: 19, scale:  4 }).notNull(),
+	porcentajeAvance: numeric("porcentaje_avance", { precision: 9, scale:  2 }).notNull(),
+});
+
+export const snapshotMiembroDetalle = pgTable("snapshot_miembro_detalle", {
+	snapshotId: uuid("snapshot_id").notNull(),
+	miembroId: uuid("miembro_id").notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	patrimonioFinanciero: numeric("patrimonio_financiero", { precision: 19, scale:  4 }).notNull(),
+	totalIngresosDia: numeric("total_ingresos_dia", { precision: 19, scale:  4 }).notNull(),
+	totalGastosDia: numeric("total_gastos_dia", { precision: 19, scale:  4 }).notNull(),
+	saldoPorCobrar: numeric("saldo_por_cobrar", { precision: 19, scale:  4 }).notNull(),
+});
+
+export const tarjeta = pgTable("tarjeta", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	productoId: uuid("producto_id").notNull(),
+	titularMiembroId: uuid("titular_miembro_id").notNull(),
+	tipoTarjeta: tipoTarjeta("tipo_tarjeta").notNull(),
+	modalidad: modalidadTarjeta().notNull(),
+	terminacion: char({ length: 4 }).notNull(),
+	alias: text(),
+	estado: estadoRegistro().default('Activo').notNull(),
+});
+
+export const tipoCambio = pgTable("tipo_cambio", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	fecha: date().notNull(),
+	mxnPorUsd: numeric("mxn_por_usd", { precision: 18, scale:  6 }).notNull(),
+	fuente: fuenteTipoCambio().default('Manual').notNull(),
 });
 
 export const transaccion = pgTable("transaccion", {
@@ -391,165 +557,10 @@ export const transaccion = pgTable("transaccion", {
 	notas: text(),
 });
 
-export const estadoCuentaTarjeta = pgTable("estado_cuenta_tarjeta", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	deudaId: uuid("deuda_id").notNull(),
-	fechaInicioPeriodo: date("fecha_inicio_periodo").notNull(),
-	fechaCorte: date("fecha_corte").notNull(),
-	fechaLimitePago: date("fecha_limite_pago").notNull(),
-	saldoAlCorte: numeric("saldo_al_corte", { precision: 19, scale:  4 }).notNull(),
-	interesesPeriodo: numeric("intereses_periodo", { precision: 19, scale:  4 }).default('0').notNull(),
-	limiteCreditoAlCorte: numeric("limite_credito_al_corte", { precision: 19, scale:  4 }),
-	pagoMinimoSugerido: numeric("pago_minimo_sugerido", { precision: 19, scale:  4 }).notNull(),
-	pagoMinimo: numeric("pago_minimo", { precision: 19, scale:  4 }).notNull(),
-	pagoNoGenerarIntereses: numeric("pago_no_generar_intereses", { precision: 19, scale:  4 }),
-	saldoBancoAlCorte: numeric("saldo_banco_al_corte", { precision: 19, scale:  4 }),
-	estado: estadoEstadoCuenta().default('Estimado').notNull(),
-	fechaConfirmacion: timestamp("fecha_confirmacion", { withTimezone: true, mode: 'string' }),
-});
-
-export const avisoEstadoCuenta = pgTable("aviso_estado_cuenta", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	estadoCuentaTarjetaId: uuid("estado_cuenta_tarjeta_id").notNull(),
-	tipoAviso: tipoAviso("tipo_aviso").notNull(),
-	faltaMinimo: numeric("falta_minimo", { precision: 19, scale:  4 }).notNull(),
-	fechaEnvio: timestamp("fecha_envio", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-});
-
-export const cuentaPorCobrar = pgTable("cuenta_por_cobrar", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	transaccionId: uuid("transaccion_id").notNull(),
-	contraparteId: uuid("contraparte_id").notNull(),
-	monto: numeric({ precision: 19, scale:  4 }).notNull(),
-	fechaCompromiso: date("fecha_compromiso"),
-	estado: estadoCuentaPorCobrar().default('Pendiente').notNull(),
-	montoCondonado: numeric("monto_condonado", { precision: 19, scale:  4 }),
-	fechaCondonacion: date("fecha_condonacion"),
-	notas: text(),
-});
-
-export const cuentaPorCobrarAjuste = pgTable("cuenta_por_cobrar_ajuste", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	cuentaPorCobrarId: uuid("cuenta_por_cobrar_id").notNull(),
-	transaccionReversionId: uuid("transaccion_reversion_id").notNull(),
-	monto: numeric({ precision: 19, scale:  4 }).notNull(),
-	fecha: date().notNull(),
-});
-
-export const adjunto = pgTable("adjunto", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	transaccionId: uuid("transaccion_id").notNull(),
-	nombreArchivo: text("nombre_archivo").notNull(),
-	tipoContenido: text("tipo_contenido").notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	tamanoBytes: bigint("tamano_bytes", { mode: "number" }).notNull(),
-	rutaAlmacenamiento: text("ruta_almacenamiento").notNull(),
-	fechaCarga: timestamp("fecha_carga", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-});
-
-export const corteObligacion = pgTable("corte_obligacion", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	corteLiquidacionId: uuid("corte_liquidacion_id").notNull(),
-	deudorMiembroId: uuid("deudor_miembro_id").notNull(),
-	acreedorMiembroId: uuid("acreedor_miembro_id").notNull(),
-	monto: numeric({ precision: 19, scale:  4 }).notNull(),
-	transaccionId: uuid("transaccion_id").notNull(),
-});
-
-export const snapshotFinanciero = pgTable("snapshot_financiero", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	fechaSnapshot: date("fecha_snapshot").notNull(),
-	saldoTotalCuentas: numeric("saldo_total_cuentas", { precision: 19, scale:  4 }).notNull(),
-	saldoDisponible: numeric("saldo_disponible", { precision: 19, scale:  4 }).notNull(),
-	saldoTotalApartados: numeric("saldo_total_apartados", { precision: 19, scale:  4 }).notNull(),
-	valorTotalInversiones: numeric("valor_total_inversiones", { precision: 19, scale:  4 }).notNull(),
-	saldoTotalDeudas: numeric("saldo_total_deudas", { precision: 19, scale:  4 }).notNull(),
-	totalIngresosDia: numeric("total_ingresos_dia", { precision: 19, scale:  4 }).notNull(),
-	totalGastosDia: numeric("total_gastos_dia", { precision: 19, scale:  4 }).notNull(),
-	totalTransferenciasDia: numeric("total_transferencias_dia", { precision: 19, scale:  4 }).notNull(),
-	patrimonioFinanciero: numeric("patrimonio_financiero", { precision: 19, scale:  4 }).notNull(),
-	saldoPorCobrarTerceros: numeric("saldo_por_cobrar_terceros", { precision: 19, scale:  4 }).default('0').notNull(),
-	saldoPorCobrarMiembros: numeric("saldo_por_cobrar_miembros", { precision: 19, scale:  4 }),
-	tipoCambioUsdMxnAplicado: numeric("tipo_cambio_usd_mxn_aplicado", { precision: 18, scale:  6 }),
-	tipoCambioEsDeFechaAnterior: boolean("tipo_cambio_es_de_fecha_anterior").default(false).notNull(),
-	estadoEmocional: text("estado_emocional"),
-	comentarioEmocional: text("comentario_emocional"),
-});
-
-export const bitacoraCambio = pgTable("bitacora_cambio", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "bitacora_cambio_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	perfilId: uuid("perfil_id").notNull(),
-	entidad: text().notNull(),
-	registroId: text("registro_id").notNull(),
-	accion: accionBitacora().notNull(),
-	campo: text(),
-	valorAnterior: jsonb("valor_anterior"),
-	valorNuevo: jsonb("valor_nuevo"),
-	fechaHora: timestamp("fecha_hora", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	usuarioId: uuid("usuario_id").notNull(),
-});
-
 export const transaccionEtiqueta = pgTable("transaccion_etiqueta", {
 	transaccionId: uuid("transaccion_id").notNull(),
 	etiquetaId: uuid("etiqueta_id").notNull(),
 	perfilId: uuid("perfil_id").notNull(),
-});
-
-export const productoTitular = pgTable("producto_titular", {
-	productoId: uuid("producto_id").notNull(),
-	miembroId: uuid("miembro_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	porcentaje: numeric({ precision: 5, scale:  2 }).notNull(),
-});
-
-export const reglaRepartoMiembro = pgTable("regla_reparto_miembro", {
-	reglaRepartoId: uuid("regla_reparto_id").notNull(),
-	miembroId: uuid("miembro_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	porcentaje: numeric({ precision: 5, scale:  2 }).notNull(),
-});
-
-export const corteLiquidacionMiembro = pgTable("corte_liquidacion_miembro", {
-	corteLiquidacionId: uuid("corte_liquidacion_id").notNull(),
-	miembroId: uuid("miembro_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	saldoNeto: numeric("saldo_neto", { precision: 19, scale:  4 }).notNull(),
-});
-
-export const snapshotCuentaDetalle = pgTable("snapshot_cuenta_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	cuentaId: uuid("cuenta_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	saldo: numeric({ precision: 19, scale:  4 }).notNull(),
-});
-
-export const snapshotApartadoDetalle = pgTable("snapshot_apartado_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	apartadoId: uuid("apartado_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	saldo: numeric({ precision: 19, scale:  4 }).notNull(),
-});
-
-export const snapshotInversionDetalle = pgTable("snapshot_inversion_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	inversionId: uuid("inversion_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	valorActual: numeric("valor_actual", { precision: 19, scale:  4 }).notNull(),
-});
-
-export const snapshotDeudaDetalle = pgTable("snapshot_deuda_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	deudaId: uuid("deuda_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	saldoPendiente: numeric("saldo_pendiente", { precision: 19, scale:  4 }).notNull(),
 });
 
 export const transaccionReparto = pgTable("transaccion_reparto", {
@@ -560,23 +571,12 @@ export const transaccionReparto = pgTable("transaccion_reparto", {
 	monto: numeric({ precision: 19, scale:  4 }),
 });
 
-export const snapshotMetaFinancieraDetalle = pgTable("snapshot_meta_financiera_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	metaFinancieraId: uuid("meta_financiera_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	montoAcumulado: numeric("monto_acumulado", { precision: 19, scale:  4 }).notNull(),
-	porcentajeAvance: numeric("porcentaje_avance", { precision: 9, scale:  2 }).notNull(),
+export const usuario = pgTable("usuario", {
+	id: uuid().primaryKey().notNull(),
+	nombreUsuario: text("nombre_usuario").notNull(),
+	nombreParaMostrar: text("nombre_para_mostrar"),
 });
 
-export const snapshotMiembroDetalle = pgTable("snapshot_miembro_detalle", {
-	snapshotId: uuid("snapshot_id").notNull(),
-	miembroId: uuid("miembro_id").notNull(),
-	perfilId: uuid("perfil_id").notNull(),
-	patrimonioFinanciero: numeric("patrimonio_financiero", { precision: 19, scale:  4 }).notNull(),
-	totalIngresosDia: numeric("total_ingresos_dia", { precision: 19, scale:  4 }).notNull(),
-	totalGastosDia: numeric("total_gastos_dia", { precision: 19, scale:  4 }).notNull(),
-	saldoPorCobrar: numeric("saldo_por_cobrar", { precision: 19, scale:  4 }).notNull(),
-});
 export const vwCuentaSaldoDisponible = pgView("vw_cuenta_saldo_disponible", {	perfilId: uuid("perfil_id"),
 	cuentaId: uuid("cuenta_id"),
 	saldoActual: numeric("saldo_actual", { precision: 19, scale:  4 }),

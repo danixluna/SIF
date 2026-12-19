@@ -5,6 +5,8 @@
  * - quita de cada tabla el bloque de llaves, índices, checks y políticas: drizzle-kit los lee mal con las FK
  *   compuestas (invierte columnas y corta expresiones) y crean ciclos de tipos. La fuente de verdad de las
  *   restricciones es db/migrations; el esquema de Drizzle solo da columnas y tipos para las consultas;
+ * - ordena enums y tablas por nombre: drizzle-kit los entrega en distinto orden según el servidor,
+ *   y la CI compara este archivo con el que genera;
  * - importa auth.users de Supabase, que drizzle-kit referencia pero no define (FK usuario.id → auth.users.id).
  */
 import { readFile, rm, writeFile, readdir } from "node:fs/promises";
@@ -48,8 +50,24 @@ function quitarExtras(texto: string): string {
   }
 }
 esquema = quitarExtras(esquema);
+esquema = ordenar(esquema);
 if (!/\busers\./.test(esquema)) esquema = esquema.replace(importacion, "");
 esquema = esquema.replace(/^import \{[^}]*\} from "drizzle-orm\/pg-core"/m, (linea) => linea);
+
+// Ordena por nombre los enums y las tablas; deja igual lo demás (importaciones y vistas).
+function ordenar(texto: string): string {
+  const patrones = [/^export const \w+ = pgEnum\("([^"]+)".*\n/gm, /^export const \w+ = pgTable\("([^"]+)", \{[\s\S]*?\n\}\);\n/gm];
+  let resto = texto;
+  const bloques: string[] = [];
+  for (const patron of patrones) {
+    const encontrados = [...resto.matchAll(patron)].map((m) => ({ nombre: m[1]!, texto: m[0] }));
+    for (const b of encontrados) resto = resto.replace(b.texto, "");
+    encontrados.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    bloques.push(encontrados.map((b) => b.texto).join(patron.source.includes("pgTable") ? "\n" : ""));
+  }
+  const [cabecera, ...cola] = resto.split(/\n(?=export const \w+ = pgView)/);
+  return [cabecera!.trimEnd(), "", bloques[0]!.trimEnd(), "", bloques[1]!.trimEnd(), ...cola.map((v) => "\n" + v.trim())].join("\n") + "\n";
+}
 
 const aviso = "// Generado con `npm run db:pull` a partir de db/migrations. No se edita a mano.\n";
 if (!esquema.startsWith(aviso)) esquema = aviso + esquema;
