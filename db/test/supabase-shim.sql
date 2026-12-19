@@ -1,6 +1,7 @@
 -- Imitación mínima de lo que Supabase ya trae en cada proyecto, para correr las migraciones
 -- en un PostgreSQL normal (pruebas locales y CI). NO se aplica en Supabase.
--- Replica: roles anon/authenticated/service_role, esquema auth, tabla auth.users y auth.uid().
+-- Replica: roles anon/authenticated/service_role, esquema auth, tabla auth.users (solo las columnas que
+-- usan las migraciones) y auth.uid().
 
 DO $$
 BEGIN
@@ -19,8 +20,9 @@ $$;
 CREATE SCHEMA IF NOT EXISTS auth;
 
 CREATE TABLE IF NOT EXISTS auth.users (
-  id    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email text
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email              text,
+  raw_user_meta_data jsonb
 );
 
 -- Igual que en Supabase: el sub del JWT de la sesión.

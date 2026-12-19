@@ -29,6 +29,7 @@ npm run typecheck && npm run build
 - **Migraciones:** una aplicada no se edita; el cambio va en una migración nueva. Después: `db:migrate`, `db:pull`, pruebas.
 - **Regresión:** cualquier cambio del esquema de `transaccion` corre CP-80, CP-83, CP-85, CP-86 y CP-87.
 - **Errores:** los triggers rechazan con un SQLSTATE propio (`SIFC2`, `SIFR3`…) y en `DETAIL` el Id enlazado. Lista en el encabezado de `db/migrations/0006_transaccion_triggers.sql` (más `SIFA*` de saldos en `0009`); los mensajes para la persona, en `src/modules/transacciones/errores.ts`.
+- **Sesión (ADR 0009):** todo lo que el servidor hace a nombre de una persona con Drizzle va dentro de `comoUsuario(db, usuarioId, …)` (`src/db/sesion.ts`), con el `usuarioId` de `supabase.auth.getUser()`. Sin eso la conexión ignora la RLS.
 - **Secretos:** nunca en el repositorio (es público). `SUPABASE_SERVICE_ROLE_KEY` y `DATABASE_URL` solo en el servidor.
 - **Fase 2 fuera del MVP:** API de indicadores, Banxico, importación de estados de cuenta, asistente IA (X-3, D6).
 
@@ -38,7 +39,8 @@ npm run typecheck && npm run build
 db/migrations/   esquema (SQL)          db/seed/   catálogos globales      db/test/   shim de Supabase
 docs/adr/        decisiones técnicas    docs/dominio/   versiones vigentes y puntos por confirmar
 scripts/         migrar, sembrar, ajustar el esquema de Drizzle
-src/app/         Next.js (App Router)   src/db/   cliente y esquema generado de Drizzle
+src/app/         Next.js (App Router)   src/db/   cliente, sesión y esquema generado de Drizzle
+src/lib/         Supabase (servidor y proxy), rutas        src/proxy.ts   sesión en cada petición
 src/modules/     un módulo por épica (Plan v0.8, 3.2); hoy transacciones/
 tests/db/        reglas del esquema contra PostgreSQL real    tests/modulos/   módulos con Drizzle
 ```

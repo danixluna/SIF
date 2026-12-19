@@ -17,6 +17,17 @@ beforeAll(async () => {
 });
 afterAll(() => sql.end());
 
+describe("Usuario desde Supabase Auth (RT-01)", () => {
+  it("al crear la cuenta de Auth se crea su usuario con el mismo Id", async () => {
+    const id = randomUUID();
+    await sql`INSERT INTO auth.users (id, email, raw_user_meta_data)
+              VALUES (${id}, 'luna@ejemplo.mx', ${sql.json({ nombre_para_mostrar: "Luna" })})`;
+    const [u] = await sql<{ nombre_usuario: string; nombre_para_mostrar: string }[]>`
+      SELECT nombre_usuario, nombre_para_mostrar FROM usuario WHERE id = ${id}`;
+    expect(u).toEqual({ nombre_usuario: "luna", nombre_para_mostrar: "Luna" });
+  });
+});
+
 describe("Categorías (D5, P0-01, P1-14)", () => {
   it("al crear el perfil se copian las 19 categorías base con su aplicabilidad", async () => {
     const filas = await sql<{ nombre: string; i: boolean; g: boolean; t: boolean }[]>`

@@ -3,6 +3,7 @@
  */
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { crearCliente } from "@/db/cliente";
+import { comoUsuario } from "@/db/sesion";
 import { confirmarPlaneada, recalcularSaldos, registrarTransaccion } from "@/modules/transacciones/confirmarTransaccion";
 import { traducirError } from "@/modules/transacciones/errores";
 import { conectar, crearCuenta, crearPerfil, saldo, type Perfil, type Sql } from "../db/ayudantes";
@@ -71,5 +72,20 @@ describe("confirmarTransaccion con Drizzle", () => {
     }).catch((e: unknown) => e);
     expect(traducirError(error)).toMatchObject({ codigo: "SIFC2", transaccionEnlazada: original });
     expect(traducirError(error)?.detalle).toContain("faltan 300.0000");
+  });
+});
+
+describe("comoUsuario: la RLS aplica aunque la conexión sea de dueño", () => {
+  it("registra en su perfil y no puede escribir en el de otra persona", async () => {
+    const id = await comoUsuario(cliente.db, p.usuarioId, (tx) =>
+      registrarTransaccion(tx, { ...base(), estadoTransaccion: "Confirmada", tipo: "Gasto", productoOrigenId: cuenta, montoReal: "10", fechaReal: "2027-02-03", moneda: "MXN" }),
+    );
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+
+    const ajeno = await crearPerfil(sql);
+    const error = await comoUsuario(cliente.db, ajeno.usuarioId, (tx) =>
+      registrarTransaccion(tx, { ...base(), estadoTransaccion: "Confirmada", tipo: "Gasto", productoOrigenId: cuenta, montoReal: "10", fechaReal: "2027-02-03", moneda: "MXN" }),
+    ).catch((e: { cause?: { code?: string } }) => e.cause?.code ?? e);
+    expect(error).toBe("42501");
   });
 });

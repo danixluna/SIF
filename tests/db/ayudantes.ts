@@ -34,8 +34,8 @@ export async function crearPerfil(sql: Sql): Promise<Perfil> {
   const a = randomUUID();
   const b = randomUUID();
   await sql.begin(async (tx) => {
+    // trg_usuario_desde_auth crea la fila de usuario con el mismo Id.
     await tx`INSERT INTO auth.users (id, email) VALUES (${usuarioId}, ${`${usuarioId}@prueba.local`})`;
-    await tx`INSERT INTO usuario (id, nombre_usuario) VALUES (${usuarioId}, 'prueba')`;
     await tx`INSERT INTO perfil_financiero (id, usuario_id, nombre) VALUES (${perfilId}, ${usuarioId}, 'Hogar')`;
     await tx`INSERT INTO miembro (id, perfil_id, nombre, rol) VALUES (${a}, ${perfilId}, 'A', 'Principal'), (${b}, ${perfilId}, 'B', 'Pareja')`;
   });

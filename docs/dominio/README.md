@@ -42,4 +42,4 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 
 ## Qué falta del Sprint 0
 
-Ya están el esquema, `confirmarTransaccion` con el recálculo de saldos (ADR 0008), las pruebas y la CI. Faltan, del mismo Sprint 0 (Plan v0.8, 3.3): el inicio de sesión con Supabase Auth y las pruebas negativas de CP-80 para cada fila de su tabla (hoy hay una muestra; la prueba general ya cubre todas las FK). Las vistas restantes del modelo llegan con sus sprints.
+Ya están el esquema, `confirmarTransaccion` con el recálculo de saldos (ADR 0008), el inicio de sesión (ADR 0009), las pruebas y la CI. Para usar el inicio de sesión falta crear el proyecto de Supabase (`docs/configurar-supabase.md`). También faltan las pruebas negativas de CP-80 para cada fila de su tabla (hoy hay una muestra; la prueba general ya cubre todas las FK). Las vistas restantes del modelo llegan con sus sprints.
