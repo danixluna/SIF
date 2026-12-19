@@ -52,7 +52,16 @@ function quitarExtras(texto: string): string {
 esquema = quitarExtras(esquema);
 esquema = ordenar(esquema);
 if (!/\busers\./.test(esquema)) esquema = esquema.replace(importacion, "");
-esquema = esquema.replace(/^import \{[^}]*\} from "drizzle-orm\/pg-core"/m, (linea) => linea);
+// La lista de importaciones de pg-core también sale en distinto orden: se rehace con lo que se usa, ordenado.
+esquema = esquema.replace(/^import \{([^}]*)\} from "drizzle-orm\/pg-core"\n/m, (_linea, nombres: string) => {
+  const cuerpo = esquema.replace(/^import .*\n/gm, "");
+  const usados = nombres
+    .split(",")
+    .map((n) => n.trim().replace(/^type /, ""))
+    .filter((n) => n && new RegExp(`\\b${n}\\(`).test(cuerpo))
+    .sort();
+  return `import { ${usados.join(", ")} } from "drizzle-orm/pg-core";\n`;
+});
 
 // Ordena por nombre los enums y las tablas; deja igual lo demás (importaciones y vistas).
 function ordenar(texto: string): string {

@@ -1,5 +1,5 @@
 // Generado con `npm run db:pull` a partir de db/migrations. No se edita a mano.
-import { pgTable, uniqueIndex, foreignKey, unique, pgPolicy, check, uuid, text, boolean, date, numeric, integer, smallint, char, timestamp, type AnyPgColumn, index, bigint, jsonb, primaryKey, pgView, pgEnum } from "drizzle-orm/pg-core"
+import { bigint, boolean, char, date, integer, jsonb, numeric, pgEnum, pgTable, pgView, primaryKey, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm"
 
 export const accionBitacora = pgEnum("accion_bitacora", ['Alta', 'Cambio', 'Anulacion', 'Reversion', 'Desactivacion', 'Reactivacion', 'Cierre', 'Reapertura'])
