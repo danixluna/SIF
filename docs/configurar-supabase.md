@@ -35,7 +35,7 @@ En la sección de autenticación:
 1. Deja activo el proveedor de correo (Email).
 2. Crea tu usuario en la lista de usuarios ("Add user"), con tu correo y una contraseña, marcado como confirmado. La migración `0010` le crea su fila en `usuario`.
 3. Desactiva el registro de usuarios nuevos ("Allow new users to sign up"), para que nadie más pueda crear cuentas.
-4. En la configuración de URL pon como Site URL `http://localhost:3000` mientras pruebas en local; cuando haya dominio (ADR 0005), cámbiala por la del dominio.
+4. En la configuración de URL pon como Site URL `http://localhost:3000` mientras pruebas en local; al publicar, cámbiala por `https://sif.alunar.mx` ([Publicar en Vercel](publicar-en-vercel.md), paso 4).
 
 ## 5. Probar en local
 
@@ -46,6 +46,6 @@ npm run dev
 
 Abre `http://localhost:3000`: te manda a `/entrar`. Con tu correo y contraseña entras y ves "Todavía no tienes perfil financiero"; el perfil llega con EP-1 en el Sprint 1.
 
-## 6. Despliegue (cuando se decida el ADR 0005)
+## 6. Publicar
 
-En el hosting (por ejemplo Vercel) se agregan `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. `DATABASE_URL` solo si el servidor la usa, y nunca como variable pública.
+Sigue [Publicar SIF en Vercel](publicar-en-vercel.md).
