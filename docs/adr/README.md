@@ -8,7 +8,7 @@ Un archivo corto por decisión: contexto, decisión, motivo y consecuencias. Los
 | [0002](0002-orm-drizzle.md) | ORM: Drizzle, con migraciones en SQL | Aceptada (19-dic-2026) |
 | [0003](0003-almacenamiento-adjuntos.md) | Almacenamiento de adjuntos: Supabase Storage privado | Propuesta |
 | [0004](0004-respaldos-y-recuperacion.md) | Respaldos y recuperación | Propuesta |
-| [0005](0005-migraciones-y-despliegues.md) | Migraciones y despliegues: Vercel, dominio en IONOS | Propuesta |
+| [0005](0005-migraciones-y-despliegues.md) | Migraciones y despliegues: Vercel, dominio en IONOS | Aceptada (1-ene-2027) |
 | [0006](0006-rls-aislamiento-perfil.md) | Seguridad por fila y aislamiento por perfil | Propuesta |
 | [0007](0007-pruebas-postgresql-real.md) | Pruebas contra un PostgreSQL real | Propuesta |
 | [0008](0008-confirmar-transaccion.md) | confirmarTransaccion: los saldos se mueven en la base de datos | Propuesta |

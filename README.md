@@ -21,6 +21,7 @@ TypeScript, Next.js (App Router), PostgreSQL 15+ en Supabase (base de datos y au
 - [Documentos del dominio y versiones vigentes](docs/dominio/README.md)
 - [Decisiones de arquitectura (ADR)](docs/adr/README.md)
 - [Configurar Supabase](docs/configurar-supabase.md)
+- [Publicar en Vercel](docs/publicar-en-vercel.md)
 - [Guía para sesiones de IA](CLAUDE.md)
 
 ## Desarrollo local
@@ -38,5 +39,5 @@ npm run dev
 
 ## Próximas fases
 
-- Sprint 0: crear el proyecto de Supabase y probar el inicio de sesión ([pasos](docs/configurar-supabase.md))
+- Sprint 0: crear el proyecto de Supabase y probar el inicio de sesión ([pasos](docs/configurar-supabase.md)) y publicar la app ([pasos](docs/publicar-en-vercel.md))
 - Sprint 1: usuario, perfil y miembros, regla de reparto, contrapartes, cuentas y tarjetas
