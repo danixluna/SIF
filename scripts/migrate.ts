@@ -13,17 +13,11 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
+import { opcionesSsl } from "../src/db/ssl";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const carpeta = path.join(raiz, "db", "migrations");
 const shim = path.join(raiz, "db", "test", "supabase-shim.sql");
-
-/** SSL obligatorio fuera de la máquina local (Supabase), salvo que la cadena ya diga sslmode. */
-export function opcionesSsl(url: string): { ssl?: "require" } {
-  const { hostname, searchParams } = new URL(url);
-  const local = ["localhost", "127.0.0.1", "::1"].includes(hostname);
-  return local || searchParams.has("sslmode") ? {} : { ssl: "require" };
-}
 
 export async function migrar(url: string, opciones: { shim?: boolean; silencioso?: boolean } = {}) {
   const sql = postgres(url, { max: 1, onnotice: () => {}, ...opcionesSsl(url) });

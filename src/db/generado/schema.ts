@@ -104,6 +104,7 @@ export const categoria = pgTable("categoria", {
 	aplicaTransferencia: boolean("aplica_transferencia").default(false).notNull(),
 	esBase: boolean("es_base").default(false).notNull(),
 	estado: estadoRegistro().default('Activo').notNull(),
+	claveBase: text("clave_base"),
 });
 
 export const conceptoPresupuestal = pgTable("concepto_presupuestal", {

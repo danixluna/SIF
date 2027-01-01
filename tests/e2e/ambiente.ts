@@ -1,0 +1,11 @@
+/** Valores del ambiente de las pruebas de pantalla. Nada de esto existe fuera de ellas. */
+export const PUERTO_APP = 3100;
+export const PUERTO_AUTH = 3101;
+export const BASE = "sif_e2e";
+export const PERSONA = { id: "11111111-1111-4111-8111-111111111111", correo: "luna@prueba.local", contrasena: "prueba-e2e" };
+
+export function urlBase(nombre = BASE): string {
+  const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres");
+  url.pathname = `/${nombre}`;
+  return url.toString();
+}
