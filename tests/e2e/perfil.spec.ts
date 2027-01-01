@@ -1,17 +1,7 @@
 /** Flujo de la primera parte del Sprint 1: EP-1 y EP-12 HU-01, desde que la persona entra por primera vez. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { PERSONA } from "./ambiente";
-
-// CAPTURAS=carpeta guarda una imagen de cada pantalla.
-const foto = async (pagina: Page, nombre: string) => {
-  if (process.env.CAPTURAS) {
-    await pagina.screenshot({ path: `${process.env.CAPTURAS}/${nombre}.png`, fullPage: true });
-    const escritorio = pagina.viewportSize()!;
-    await pagina.setViewportSize({ width: 375, height: 740 });
-    await pagina.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-telefono.png`, fullPage: true });
-    await pagina.setViewportSize(escritorio);
-  }
-};
+import { foto } from "./foto";
 
 test("dar de alta el perfil, los miembros, el reparto y las categorías", async ({ page }) => {
   await page.goto("/reparto");

@@ -11,3 +11,5 @@ export function obligatorio(valor: string | null | undefined, campo: string, max
 export function opcional(valor: string | null | undefined, campo: string, maximo = 100): string | null {
   return valor?.trim() ? obligatorio(valor, campo, maximo) : null;
 }
+
+export const esUuid = (valor: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(valor);

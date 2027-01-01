@@ -583,4 +583,30 @@ export const vwCuentaSaldoDisponible = pgView("vw_cuenta_saldo_disponible", {	pe
 	saldoActual: numeric("saldo_actual", { precision: 19, scale:  4 }),
 	saldoApartados: numeric("saldo_apartados"),
 	saldoDisponible: numeric("saldo_disponible"),
-}).with({"securityInvoker":true}).as(sql`SELECT c.perfil_id, c.id AS cuenta_id, c.saldo_actual, COALESCE(sum(a.saldo_actual), 0::numeric) AS saldo_apartados, c.saldo_actual - COALESCE(sum(a.saldo_actual), 0::numeric) AS saldo_disponible FROM cuenta c LEFT JOIN (apartado a JOIN producto p ON p.perfil_id = a.perfil_id AND p.id = a.id AND p.estado = 'Activo'::estado_producto) ON a.perfil_id = c.perfil_id AND a.cuenta_padre_id = c.id GROUP BY c.perfil_id, c.id, c.saldo_actual`);
+}).existing();
+
+export const vwProductoParte = pgView("vw_producto_parte", {	perfilId: uuid("perfil_id"),
+	productoId: uuid("producto_id"),
+	miembroId: uuid("miembro_id"),
+	porcentaje: numeric({ precision: 5, scale:  2 }),
+	parte: numeric({ precision: 19, scale:  4 }),
+}).existing();
+
+export const vwProductoSaldo = pgView("vw_producto_saldo", {	perfilId: uuid("perfil_id"),
+	productoId: uuid("producto_id"),
+	tipoProducto: tipoProducto("tipo_producto"),
+	nombre: text(),
+	moneda: moneda(),
+	titularidad: titularidad(),
+	estado: estadoProducto(),
+	saldo: numeric({ precision: 19, scale:  4 }),
+	cuentaPadreId: uuid("cuenta_padre_id"),
+}).existing();
+
+export const vwSaldoPorCobrar = pgView("vw_saldo_por_cobrar", {	perfilId: uuid("perfil_id"),
+	cuentaPorCobrarId: uuid("cuenta_por_cobrar_id"),
+	contraparteId: uuid("contraparte_id"),
+	moneda: moneda(),
+	saldoPorCobrar: numeric("saldo_por_cobrar", { precision: 19, scale:  4 }),
+	aDevolver: numeric("a_devolver", { precision: 19, scale:  4 }),
+}).existing();

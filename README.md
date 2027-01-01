@@ -10,7 +10,7 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 Sprint 1: perfil, miembros, categorías y regla de reparto listos. Siguen contrapartes, cuentas, apartados y tarjetas.
+🚧 Sprint 1 completo: perfil, miembros, categorías, regla de reparto, contrapartes, cuentas, apartados y tarjetas. Sigue el Sprint 2.
 
 ## Stack
 
@@ -41,4 +41,3 @@ npm run dev
 ## Próximas fases
 
 - Sprint 0: crear el proyecto de Supabase y probar el inicio de sesión ([pasos](docs/configurar-supabase.md)) y publicar la app ([pasos](docs/publicar-en-vercel.md))
-- Sprint 1: contrapartes, cuentas, apartados y tarjetas

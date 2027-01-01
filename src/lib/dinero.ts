@@ -1,0 +1,28 @@
+/** Montos como texto: se guardan con 4 decimales y se muestran con 2 (RT-04). Nunca pasan por number. */
+import { ErrorSif } from "./errores";
+
+export type Moneda = "MXN" | "USD";
+
+/** Lo que escribió la persona ("$1,234.50") como texto para la base ("1234.50"). Las comas solo valen como miles. */
+export function leerMonto(valor: string, campo: string, { negativo = false, decimales = 4 } = {}): string {
+  const texto = valor.trim().replace(/^([-−]?)\s*\$?\s*/, (_, signo: string) => (signo ? "-" : ""));
+  if (!texto) throw new ErrorSif(`Falta ${campo}.`);
+  const partes = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(texto);
+  const enteros = partes?.[2]!.replaceAll(",", "");
+  if (!partes || enteros!.length > 12) throw new ErrorSif(`Revisa ${campo}: escribe solo números, por ejemplo 1,234.50.`);
+  if ((partes[3]?.length ?? 0) > decimales) throw new ErrorSif(`Revisa ${campo}: puede llevar hasta ${decimales} decimales.`);
+  if (partes[1] && !negativo) throw new ErrorSif(`Revisa ${campo}: no puede ser negativo.`);
+  return `${partes[1]}${enteros}${partes[3] ? `.${partes[3]}` : ""}`;
+}
+
+export const esCero = (monto: string) => /^-?0*(\.0*)?$/.test(monto);
+export const esNegativo = (monto: string) => monto.startsWith("-") && !esCero(monto);
+export const sinSigno = (monto: string) => monto.replace(/^-/, "");
+
+const DOS_DECIMALES = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "never" });
+
+/** "-1234.5000" → "−$1,234.50 MXN". Intl lee el texto exacto y redondea mitad hacia arriba. */
+export function formatearMonto(monto: string, moneda: Moneda): string {
+  const cifra = DOS_DECIMALES.format(monto as `${number}`);
+  return `${esNegativo(monto) && cifra !== "0.00" ? "−" : ""}$${cifra} ${moneda}`;
+}

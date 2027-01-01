@@ -21,4 +21,4 @@ INSERT INTO institucion_financiera (nombre, tipo) VALUES
   ('GBM', 'CasaDeBolsa'),
   ('Kuspit', 'CasaDeBolsa'),
   ('Otro', 'Otro')
-ON CONFLICT (nombre) DO NOTHING;
+ON CONFLICT DO NOTHING;

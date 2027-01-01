@@ -5,7 +5,9 @@
  * - quita de cada tabla el bloque de llaves, índices, checks y políticas: drizzle-kit los lee mal con las FK
  *   compuestas (invierte columnas y corta expresiones) y crean ciclos de tipos. La fuente de verdad de las
  *   restricciones es db/migrations; el esquema de Drizzle solo da columnas y tipos para las consultas;
- * - ordena enums y tablas por nombre: drizzle-kit los entrega en distinto orden según el servidor,
+ * - quita la consulta de cada vista (queda como .existing()): su fuente es db/migrations, y cada versión de PostgreSQL
+ *   la escribe distinto;
+ * - ordena enums, tablas y vistas por nombre: drizzle-kit los entrega en distinto orden según el servidor,
  *   y la CI compara este archivo con el que genera;
  * - importa auth.users de Supabase, que drizzle-kit referencia pero no define (FK usuario.id → auth.users.id).
  */
@@ -50,6 +52,7 @@ function quitarExtras(texto: string): string {
   }
 }
 esquema = quitarExtras(esquema);
+esquema = esquema.replace(/^\}\)(?:\.with\([^)]*\))?\.as\(sql`[^`]*`\);$/gm, "}).existing();");
 esquema = ordenar(esquema);
 if (!/\busers\./.test(esquema)) esquema = esquema.replace(importacion, "");
 // La lista de importaciones de pg-core también sale en distinto orden: se rehace con lo que se usa, ordenado.
@@ -63,7 +66,7 @@ esquema = esquema.replace(/^import \{([^}]*)\} from "drizzle-orm\/pg-core"\n/m, 
   return `import { ${usados.join(", ")} } from "drizzle-orm/pg-core";\n`;
 });
 
-// Ordena por nombre los enums y las tablas; deja igual lo demás (importaciones y vistas).
+// Ordena por nombre los enums, las tablas y las vistas; deja igual las importaciones.
 function ordenar(texto: string): string {
   const patrones = [/^export const \w+ = pgEnum\("([^"]+)".*\n/gm, /^export const \w+ = pgTable\("([^"]+)", \{[\s\S]*?\n\}\);\n/gm];
   let resto = texto;
@@ -75,7 +78,7 @@ function ordenar(texto: string): string {
     bloques.push(encontrados.map((b) => b.texto).join(patron.source.includes("pgTable") ? "\n" : ""));
   }
   const [cabecera, ...cola] = resto.split(/\n(?=export const \w+ = pgView)/);
-  return [cabecera!.trimEnd(), "", bloques[0]!.trimEnd(), "", bloques[1]!.trimEnd(), ...cola.map((v) => "\n" + v.trim())].join("\n") + "\n";
+  return [cabecera!.trimEnd(), "", bloques[0]!.trimEnd(), "", bloques[1]!.trimEnd(), ...cola.map((v) => "\n" + v.trim()).sort()].join("\n") + "\n";
 }
 
 const aviso = "// Generado con `npm run db:pull` a partir de db/migrations. No se edita a mano.\n";

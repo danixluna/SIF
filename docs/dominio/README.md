@@ -36,13 +36,28 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Un Ajuste que revierte una transferencia entre monedas** cubre solo el lado de su producto, así que esa transferencia no queda revertida por completo con Ajustes en una sola cuenta. La forma prevista es la transferencia invertida.
 
-9. **Signo de un Ajuste en una deuda:** el saldo inicial de una deuda es un Ajuste con la deuda como **origen** (sube lo que se debe); con la deuda como destino, lo baja. Así una deuda se comporta igual que en un pago.
+9. **Signo de un Ajuste en una deuda: el código no coincide con los documentos.** RT-02 y el Domain dicen que un Ajuste con la deuda como **destino** sube lo que se debe; `sif.deltas_transaccion` (0009) hace lo contrario, igual que en un pago. Hoy no afecta a nadie, porque aún no se pueden registrar deudas. Propuesta: seguir los documentos, con una migración antes de la primera deuda (Sprint 3).
 10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
 12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
 13. **Cambio de Principal (EP-1 HU-06):** quien lo tenía toma el rol que deja la otra persona.
 14. **Regla de reparto (EP-12 HU-01):** acepta cualquier fecha, también pasada, para registrar movimientos anteriores al alta. Una regla con la misma fecha reemplaza a la que había. Al cambiar los miembros se quitan las reglas programadas para después de hoy. Reactivar a un miembro pide regla nueva, igual que agregarlo.
 15. **Reactivar una categoría** no reactiva sus subcategorías; una subcategoría no se reactiva si su padre está inactiva.
+16. **Nombres sin repetir (RT-06):** entre lo activo de un perfil, una cuenta no repite nombre con otra cuenta ni un apartado con otro apartado, aunque sean de cuentas distintas; una contraparte no lo repite con otra contraparte. Sin distinguir mayúsculas ni acentos.
+17. **Un miembro no es contraparte (EP-2 HU-01):** se rechaza una contraparte de tipo Persona con el nombre de un miembro activo.
+18. **Producto inactivo (RT-02, regla 4):** tampoco se puede confirmar una Planeada ni revertir un movimiento suyo hasta reactivarlo. Reactivar una cuenta no reactiva sus apartados ni sus tarjetas.
+19. **Cuadrar (EP-3 HU-15):** compara con el saldo al terminar la fecha elegida, así que lo registrado después no cuenta como diferencia. No se acepta una fecha anterior al primer movimiento del producto.
+20. **Tasa de rendimiento (EP-3 HU-04):** porcentaje anual; 12.5 significa 12.5 %.
+21. **Parte de cada titular:** se redondea a 4 decimales y la diferencia va al Principal, para que las partes sumen siempre el saldo.
+22. **Tipo de cambio:** los totales en MXN de EP-3 HU-11 lo necesitan, así que se adelantó de EP-11 HU-08 solo su captura. Sin ninguno, los totales van por moneda.
+23. **Catálogo de instituciones (EP-3 HU-10):** lo que agrega un perfil lo ven todos. Solo se agrega (`sif.agregar_institucion`); nadie lo edita desde la app.
+
+### Qué quedó para después de EP-2 y EP-3
+
+- EP-2 HU-06 (elegir o crear una contraparte desde otra pantalla): con la primera pantalla que la use (Sprint 2).
+- Tarjetas de crédito y adicionales: la regla ya existe, pero cargan a una deuda, que se da de alta en EP-4 (Sprint 3).
+- Corregir un saldo inicial con reversión: EP-10 HU-12. Mientras tanto, se cuadra.
+- Recalcular el corte abierto al corregir titulares: cuando existan los cortes (EP-12).
 
 ## Qué falta del Sprint 0
 
