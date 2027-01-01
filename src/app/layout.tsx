@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SIF",
+  title: { default: "SIF", template: "%s · SIF" },
   description: "Sistema de Información Financiera Personal",
 };
 

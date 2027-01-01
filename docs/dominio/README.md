@@ -31,7 +31,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 2. **Catálogos sin valores en el Domain:** `MetodoPago` (Servicio y Nómina), `Liquidez` y `NivelRiesgo` (Inversión) y `Prioridad` de Concepto Presupuestal quedan como texto libre hasta definir sus valores.
 3. **Estado de una deuda:** `Producto.Estado` usa `Activo` para "Activa" y `Liquidada`; una deuda no puede quedar `Inactivo` (P-09).
 4. **Tipo de deuda:** se guarda la hoja (`TarjetaCredito`, `Familiar`, `MSI`…); el grupo (Crédito, Préstamo personal…) se obtiene con `sif.grupo_tipo_deuda`.
-5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Reembolsos o Contracargos) identifican la categoría por su nombre normalizado. Si el usuario renombra "Comisiones", la regla deja de reconocerla. Alternativa: una columna `clave_base` fija en las categorías base.
+5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas tres.
 6. **Servicio Compartido:** el modelo pide miembro predeterminado si el ámbito es Individual; el esquema además lo deja vacío si es Compartido.
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Un Ajuste que revierte una transferencia entre monedas** cubre solo el lado de su producto, así que esa transferencia no queda revertida por completo con Ajustes en una sola cuenta. La forma prevista es la transferencia invertida.
@@ -39,7 +39,11 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 9. **Signo de un Ajuste en una deuda:** el saldo inicial de una deuda es un Ajuste con la deuda como **origen** (sube lo que se debe); con la deuda como destino, lo baja. Así una deuda se comporta igual que en un pago.
 10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
+12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
+13. **Cambio de Principal (EP-1 HU-06):** quien lo tenía toma el rol que deja la otra persona.
+14. **Regla de reparto (EP-12 HU-01):** acepta cualquier fecha, también pasada, para registrar movimientos anteriores al alta. Una regla con la misma fecha reemplaza a la que había. Al cambiar los miembros se quitan las reglas programadas para después de hoy. Reactivar a un miembro pide regla nueva, igual que agregarlo.
+15. **Reactivar una categoría** no reactiva sus subcategorías; una subcategoría no se reactiva si su padre está inactiva.
 
 ## Qué falta del Sprint 0
 
-Ya están el esquema, `confirmarTransaccion` con el recálculo de saldos (ADR 0008), el inicio de sesión (ADR 0009), las pruebas y la CI. Para usar el inicio de sesión falta crear el proyecto de Supabase (`docs/configurar-supabase.md`). También faltan las pruebas negativas de CP-80 para cada fila de su tabla (hoy hay una muestra; la prueba general ya cubre todas las FK). Las vistas restantes del modelo llegan con sus sprints.
+Ya están el esquema, `confirmarTransaccion` con el recálculo de saldos (ADR 0008), el inicio de sesión (ADR 0009), las pruebas y la CI. Para usar el inicio de sesión falta crear el proyecto de Supabase (`docs/configurar-supabase.md`). CP-80 está completo: la prueba general (`tests/db/cp80-aislamiento.test.ts`) y las pruebas fila por fila (`tests/db/cp80-filas.test.ts`). Las vistas restantes del modelo llegan con sus sprints.

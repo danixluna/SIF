@@ -6,7 +6,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
-import { opcionesSsl } from "./migrate";
+import { opcionesSsl } from "../src/db/ssl";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
