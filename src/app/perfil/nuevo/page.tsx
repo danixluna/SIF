@@ -5,6 +5,7 @@ import { obtenerUsuario } from "@/modules/usuario/usuario";
 import { FormularioPerfil } from "./formulario-perfil";
 
 export const metadata = { title: "Configura tu perfil" };
+export const dynamic = "force-dynamic"; // depende de la sesión, aunque el build no tenga Supabase
 
 export default async function PerfilNuevo() {
   const { usuario, perfil } = await conUsuario(async (db, id) => ({ usuario: await obtenerUsuario(db, id), perfil: await obtenerPerfil(db, id) }));

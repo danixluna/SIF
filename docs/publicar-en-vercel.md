@@ -21,7 +21,7 @@ Los nombres de los botones se tomaron de la documentación de cada servicio el 1
    | `NEXT_PUBLIC_SUPABASE_URL` | la URL del proyecto de Supabase |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | la llave pública, `sb_publishable_…` |
 
-   No agregues la llave secreta (`sb_secret_…`) ni `DATABASE_URL`: la aplicación no las usa hoy.
+   No agregues la llave secreta (`sb_secret_…`): la aplicación no la usa. `DATABASE_URL` se agrega en la sección 6.
 5. Pulsa **Deploy**. Al terminar, abre la dirección `….vercel.app` que te da: debe mostrar "Entrar a SIF" sin avisos de configuración.
 6. En el proyecto, ve a **Settings → Environment Variables** y deja las dos variables solo en **Production**. Así las vistas previas de cada PR no se conectan a tu base real; mostrarán "Falta configurar Supabase en este ambiente", y eso es lo esperado.
 
@@ -61,13 +61,24 @@ Si Vercel pide además un registro **TXT** con el nombre `_vercel`, agrégalo ig
 ## 5. Probar
 
 1. Abre `https://sif.alunar.mx`. Debe mandarte a `/entrar`, con el candado de conexión segura.
-2. Entra con tu correo y contraseña. Debes ver "Todavía no tienes perfil financiero".
+2. Entra con tu correo y contraseña. Debes ver "Configura tu perfil financiero" (o "Falta conectar la base de datos" si aún no haces la sección 6).
 3. Pulsa **Salir** y vuelve a abrir `https://sif.alunar.mx`: debe pedir de nuevo el inicio de sesión.
+
+## 6. Vercel: conectar la base de datos
+
+Desde el Sprint 1 la aplicación guarda datos y necesita la conexión a la base en el servidor.
+
+1. En el [panel de Supabase](https://supabase.com/dashboard), abre el proyecto, pulsa **Connect** y copia la cadena del **Transaction pooler** (puerto `6543`). No es la misma que usa GitHub Actions, que es la del Session pooler.
+2. Cambia `[YOUR-PASSWORD]` por la contraseña de la base. Si tiene símbolos como `@`, `/`, `#` o `%`, escríbelos codificados (`%40`, `%2F`, `%23`, `%25`).
+3. En Vercel, en **Settings → Environment Variables**, agrega `DATABASE_URL` con esa cadena, solo en **Production** y marcada como **Sensitive**.
+4. Vuelve a publicar desde **Deployments → Redeploy**, o fusiona el siguiente cambio.
+
+Esta cadena da acceso completo a la base: no va en el código, ni en un chat, ni con prefijo `NEXT_PUBLIC_`. Cada consulta corre con la identidad de la persona que inició sesión, así que la seguridad por fila sigue aplicando (ADR 0009).
 
 ## Cómo se publica después
 
 - Cada cambio que llega a `main` se publica solo.
-- Si trae migraciones, primero se corre **Migrar Supabase** y después se fusiona el código que las usa (ADR 0005).
+- Si trae migraciones, primero se corre **Migrar Supabase** (en **Use workflow from** se elige la rama del PR) y después se fusiona el código que las usa (ADR 0005).
 - Cambiar una variable no afecta lo ya publicado: hay que volver a publicar desde **Deployments → Redeploy**.
 
 ## Cambiar el nombre

@@ -17,6 +17,7 @@ DATABASE_URL=postgres://... npm run db:migrate -- --shim   # PostgreSQL sin Supa
 npm run db:seed                                          # catálogo de instituciones
 npm run db:pull                                          # regenera src/db/generado/schema.ts
 DATABASE_URL=postgres://.../postgres npm test            # crea su propia base y corre las pruebas
+DATABASE_URL=postgres://.../postgres npm run test:e2e    # pantallas con Playwright, sin Supabase (tests/e2e/preparar.ts)
 npm run typecheck && npm run build
 ```
 
@@ -28,8 +29,9 @@ npm run typecheck && npm run build
 - **Saldos (D2):** los mueve la base al confirmar (`trg_transaccion_aplicar` → `sif.aplicar_transaccion`, con la regla de `sif.deltas_transaccion`); un trigger rechaza cualquier otra escritura. Desde TypeScript se usa `src/modules/transacciones/confirmarTransaccion.ts`. Un producto nace con saldo 0 y el inicial es un Ajuste. Una transacción Confirmada no cambia: se revierte y se corrige (P-02, I-1, I-2). Ver `docs/adr/0008-confirmar-transaccion.md`.
 - **Migraciones:** una aplicada no se edita; el cambio va en una migración nueva. Después: `db:migrate`, `db:pull`, pruebas.
 - **Regresión:** cualquier cambio del esquema de `transaccion` corre CP-80, CP-83, CP-85, CP-86 y CP-87.
-- **Errores:** los triggers rechazan con un SQLSTATE propio (`SIFC2`, `SIFR3`…) y en `DETAIL` el Id enlazado. Lista en el encabezado de `db/migrations/0006_transaccion_triggers.sql` (más `SIFA*` de saldos en `0009`); los mensajes para la persona, en `src/modules/transacciones/errores.ts`.
+- **Errores:** los triggers rechazan con un SQLSTATE propio (`SIFC2`, `SIFR3`…) y en `DETAIL` el Id enlazado. Lista en el encabezado de `db/migrations/0006_transaccion_triggers.sql` (más `SIFA*` de saldos en `0009`); en `0011`, `SIFU*`, `SIFM*` y `SIFK3`; los mensajes para la persona, en el `errores.ts` de cada módulo. Un rechazo de la aplicación es un `ErrorSif` (`src/lib/errores.ts`).
 - **Sesión (ADR 0009):** todo lo que el servidor hace a nombre de una persona con Drizzle va dentro de `comoUsuario(db, usuarioId, …)` (`src/db/sesion.ts`), con el `usuarioId` de `supabase.auth.getUser()`. Sin eso la conexión ignora la RLS.
+- **Pantallas:** las páginas y acciones usan `conPerfil` o `conUsuario` (`src/lib/sesion.ts`), que ya pasan por `comoUsuario`. Los formularios usan `<Formulario>` con una acción que devuelve `intentar(…)`. Componentes de shadcn/ui en `src/components/ui`.
 - **Secretos:** nunca en el repositorio (es público). `SUPABASE_SERVICE_ROLE_KEY` y `DATABASE_URL` solo en el servidor.
 - **Fase 2 fuera del MVP:** API de indicadores, Banxico, importación de estados de cuenta, asistente IA (X-3, D6).
 
@@ -41,6 +43,6 @@ docs/adr/        decisiones técnicas    docs/dominio/   versiones vigentes y pu
 scripts/         migrar, sembrar, ajustar el esquema de Drizzle
 src/app/         Next.js (App Router)   src/db/   cliente, sesión y esquema generado de Drizzle
 src/lib/         Supabase (servidor y proxy), rutas        src/proxy.ts   sesión en cada petición
-src/modules/     un módulo por épica (Plan v0.8, 3.2); hoy transacciones/
-tests/db/        reglas del esquema contra PostgreSQL real    tests/modulos/   módulos con Drizzle
+src/modules/     un módulo por épica (Plan v0.8, 3.2); hoy usuario/, perfil-miembros/, reparto/ y transacciones/
+tests/db/        reglas del esquema contra PostgreSQL real    tests/modulos/   módulos con Drizzle    tests/e2e/   pantallas
 ```

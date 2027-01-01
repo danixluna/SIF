@@ -67,3 +67,31 @@ jobs:
           DATABASE_URL=postgres://postgres:postgres@localhost:5432/sif_esquema npm run db:migrate -- --shim
           DATABASE_URL=postgres://postgres:postgres@localhost:5432/sif_esquema npm run db:pull
           git diff --exit-code -- src/db/generado || (echo "Corre npm run db:pull y sube src/db/generado" && exit 1)
+
+  pantallas:
+    name: Pantallas (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

@@ -10,11 +10,11 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 Sprint 0: esqueleto técnico. Esquema de base de datos, servicio de saldos (`confirmarTransaccion`), inicio de sesión, pruebas y CI listos; las pantallas llegan desde el Sprint 1.
+🚧 Sprint 1: perfil, miembros, categorías y regla de reparto listos. Siguen contrapartes, cuentas, apartados y tarjetas.
 
 ## Stack
 
-TypeScript, Next.js (App Router), PostgreSQL 15+ en Supabase (base de datos y autenticación), Drizzle ORM, Vitest y GitHub Actions. Las decisiones y sus motivos están en [docs/adr](docs/adr/README.md).
+TypeScript, Next.js (App Router), PostgreSQL 15+ en Supabase (base de datos y autenticación), Drizzle ORM, Tailwind con shadcn/ui, Vitest, Playwright y GitHub Actions. Las decisiones y sus motivos están en [docs/adr](docs/adr/README.md).
 
 ## Documentación
 
@@ -34,10 +34,11 @@ cp .env.example .env            # ajusta DATABASE_URL
 npm run db:migrate -- --shim    # sin Supabase: aplica el shim y las migraciones
 npm run db:seed
 npm test                        # con DATABASE_URL hacia la base "postgres"; crea y borra su propia base
+npm run test:e2e                # flujos en pantalla; antes, una vez: npx playwright install chromium
 npm run dev
 ```
 
 ## Próximas fases
 
 - Sprint 0: crear el proyecto de Supabase y probar el inicio de sesión ([pasos](docs/configurar-supabase.md)) y publicar la app ([pasos](docs/publicar-en-vercel.md))
-- Sprint 1: usuario, perfil y miembros, regla de reparto, contrapartes, cuentas y tarjetas
+- Sprint 1: contrapartes, cuentas, apartados y tarjetas

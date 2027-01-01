@@ -19,7 +19,7 @@ Stack del Plan v0.8 (3.1): Next.js en Vercel y Supabase. El dueño del producto 
 - **Vercel** para Next.js: una vista previa por cada PR y producción desde `main`. El plan Hobby (gratuito) alcanza para un hogar.
 - **`sif.alunar.mx`** apunta a Vercel con un registro CNAME en IONOS. El dominio y sus servidores DNS se quedan en IONOS, así que el sitio y el correo de `alunar.mx` no cambian.
 - **El nombre es provisional**, mientras se define el definitivo. El dominio no se escribe en el código: vive en Vercel, en IONOS y en la Site URL de Supabase, y cambiarlo no requiere programar.
-- Las variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` van en Vercel, **solo en Production**: hay un único proyecto de Supabase, con datos reales, y las vistas previas no deben escribir en él. La llave secreta y `DATABASE_URL` no se cargan mientras la aplicación no las use; si algún día hacen falta, van solo en el servidor, nunca con prefijo `NEXT_PUBLIC_`.
+- Las variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` van en Vercel, **solo en Production**: hay un único proyecto de Supabase, con datos reales, y las vistas previas no deben escribir en él. `DATABASE_URL` (Transaction pooler) hace falta desde el Sprint 1, también solo en Production y solo en el servidor. La llave secreta no se carga mientras la aplicación no la use. Ninguna de las dos lleva el prefijo `NEXT_PUBLIC_`.
 - **Node 22** (`engines` en `package.json`), la misma versión que prueba la CI. Con `>=22`, Vercel usaría la más nueva que ofrezca.
 
 Pasos: `docs/publicar-en-vercel.md`.
