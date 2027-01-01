@@ -3,10 +3,10 @@
  * Prueba general sobre el catálogo de la base de datos, sin filtrar antes por las tablas con perfil_id.
  * Las excepciones son una lista cerrada: una tabla nueva sin perfil_id, o una FK simple nueva,
  * hace fallar la prueba hasta que alguien la revise y la agregue aquí.
+ * Las pruebas fila por fila de la tabla del escenario están en cp80-filas.test.ts.
  */
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { conectar, crearCuenta, crearPerfil, insertarTx, rechaza, type Perfil, type Sql } from "./ayudantes";
+import { conectar, type Sql } from "./ayudantes";
 
 const TABLAS_SIN_PERFIL = ["institucion_financiera", "perfil_financiero", "usuario"];
 
@@ -104,78 +104,5 @@ describe("CP-80 · prueba general sobre el catálogo", () => {
     const sinBitacora = filas.filter((f) => !f.bitacora && f.tabla !== "bitacora_cambio").map((f) => f.tabla);
     expect(sinRls).toEqual([]);
     expect(sinBitacora).toEqual([]);
-  });
-});
-
-describe("CP-80 · pruebas por FK (muestra de la tabla del escenario)", () => {
-  let p1: Perfil;
-  let p2: Perfil;
-  let cuentaP1: string;
-  let cuentaP2: string;
-
-  beforeAll(async () => {
-    p1 = await crearPerfil(sql);
-    p2 = await crearPerfil(sql);
-    cuentaP1 = await crearCuenta(sql, p1);
-    cuentaP2 = await crearCuenta(sql, p2);
-  });
-
-  it("Transaccion → Producto de otro perfil se rechaza", async () => {
-    await rechaza(
-      insertarTx(sql, p1, { tipo: "Gasto", origen: cuentaP2, monto: "100", categoriaId: await p1.categoria("Alimentación") }),
-      "23503",
-    );
-  });
-
-  it("Transaccion → Categoria de otro perfil se rechaza", async () => {
-    await rechaza(
-      insertarTx(sql, p1, { tipo: "Gasto", origen: cuentaP1, monto: "100", categoriaId: await p2.categoria("Alimentación") }),
-      "23503",
-    );
-  });
-
-  it("Deuda sobre un producto de tipo Cuenta se rechaza (FK con el tipo)", async () => {
-    const contraparte = randomUUID();
-    await sql`INSERT INTO contraparte (id, perfil_id, nombre, tipo) VALUES (${contraparte}, ${p1.perfilId}, 'Banco', 'Empresa')`;
-    await rechaza(
-      sql`INSERT INTO deuda (id, perfil_id, tipo_producto, contraparte_id, nombre, tipo, monto_original)
-          VALUES (${cuentaP1}, ${p1.perfilId}, 'Deuda', ${contraparte}, 'X', 'CreditoPersonal', 1000)`,
-      "23503",
-    );
-  });
-
-  it("Apartado con cuenta padre de otro perfil se rechaza", async () => {
-    const id = randomUUID();
-    await rechaza(
-      sql.begin(async (tx) => {
-        await tx`INSERT INTO producto (id, perfil_id, tipo_producto, moneda, titularidad)
-                 VALUES (${id}, ${p1.perfilId}, 'Apartado', 'MXN', 'Individual')`;
-        await tx`INSERT INTO apartado (id, perfil_id, cuenta_padre_id, nombre) VALUES (${id}, ${p1.perfilId}, ${cuentaP2}, 'Viaje')`;
-      }),
-      "23503",
-    );
-  });
-
-  it("Categoria con categoría padre de otro perfil se rechaza", async () => {
-    await rechaza(
-      sql`INSERT INTO categoria (perfil_id, nombre, categoria_padre_id, aplica_gasto)
-          VALUES (${p1.perfilId}, 'Gasolina', ${await p2.categoria("Transporte")}, true)`,
-      "23503",
-    );
-  });
-
-  it("ProductoTitular con miembro de otro perfil se rechaza", async () => {
-    await rechaza(
-      sql`INSERT INTO producto_titular (producto_id, miembro_id, perfil_id, porcentaje)
-          VALUES (${cuentaP1}, ${p2.b}, ${p1.perfilId}, 100)`,
-      "23503",
-    );
-  });
-
-  it("una consulta de P1 no devuelve nada de P2 (por FK compuesta, sin depender de RLS)", async () => {
-    const filas = await sql`
-      SELECT 1 FROM producto_titular pt JOIN producto p ON p.perfil_id = pt.perfil_id AND p.id = pt.producto_id
-       WHERE pt.perfil_id = ${p1.perfilId} AND p.perfil_id = ${p2.perfilId}`;
-    expect(filas.length).toBe(0);
   });
 });

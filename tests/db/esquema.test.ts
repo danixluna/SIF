@@ -167,6 +167,43 @@ describe("Titulares (D1)", () => {
   });
 });
 
+describe("Repartos (D7, S-2, P-02)", () => {
+  it("una regla de reparto se guarda si sus porcentajes suman 100, y si no se rechaza", async () => {
+    const crear = (desde: string, porcentajes: [string, string][]) =>
+      sql.begin(async (tx) => {
+        const id = randomUUID();
+        await tx`INSERT INTO regla_reparto (id, perfil_id, vigente_desde) VALUES (${id}, ${p.perfilId}, ${desde})`;
+        for (const [miembro, pct] of porcentajes) {
+          await tx`INSERT INTO regla_reparto_miembro (regla_reparto_id, miembro_id, perfil_id, porcentaje)
+                   VALUES (${id}, ${miembro}, ${p.perfilId}, ${pct})`;
+        }
+        return id;
+      });
+    await rechaza(crear("2027-01-01", []), "SIFS4");
+    await rechaza(crear("2027-01-01", [[p.a, "60"], [p.b, "30"]]), "SIFS4");
+    const regla = await crear("2027-01-01", [[p.a, "60"], [p.b, "40"]]);
+    await rechaza(sql`UPDATE regla_reparto_miembro SET porcentaje = 50 WHERE regla_reparto_id = ${regla} AND miembro_id = ${p.a}`, "SIFS4");
+    await rechaza(sql`DELETE FROM regla_reparto_miembro WHERE regla_reparto_id = ${regla} AND miembro_id = ${p.b}`, "SIFS4");
+  });
+
+  it("el reparto de una Planeada se guarda y cambia; el de una Confirmada ya no", async () => {
+    const repartir = (tx: Sql, id: string) =>
+      tx`INSERT INTO transaccion_reparto (transaccion_id, miembro_id, perfil_id, porcentaje)
+         VALUES (${id}, ${p.a}, ${p.perfilId}, 60), (${id}, ${p.b}, ${p.perfilId}, 40)`;
+    const gasto = { tipo: "Gasto", origen: cuenta, monto: "100", ambito: "Compartido", categoriaId: await p.categoria("Otro") } as const;
+
+    const planeada = await insertarTx(sql, p, { ...gasto, estado: "Planeada" });
+    await repartir(sql, planeada);
+    await sql`UPDATE transaccion_reparto SET porcentaje = 50 WHERE transaccion_id = ${planeada}`;
+    await sql`SELECT sif.confirmar_planeada(${p.perfilId}, ${planeada}, '2027-01-14'::date, 100)`;
+    await rechaza(sql`UPDATE transaccion_reparto SET porcentaje = 50.5 WHERE transaccion_id = ${planeada}`, "SIFI5");
+    await rechaza(sql`DELETE FROM transaccion_reparto WHERE transaccion_id = ${planeada}`, "SIFI5");
+
+    const confirmada = await insertarTx(sql, p, gasto);
+    await rechaza(repartir(sql, confirmada), "SIFI5");
+  });
+});
+
 describe("Bitácora (P-11, P2-01)", () => {
   it("cada escritura queda registrada y la bitácora no se modifica", async () => {
     const [c] = await sql<{ id: string }[]>`
