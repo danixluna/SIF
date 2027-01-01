@@ -7,7 +7,7 @@ import { contraparte, miembro } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import type { Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
-import { obligatorio, opcional } from "@/lib/texto";
+import { esUuid, obligatorio, opcional } from "@/lib/texto";
 
 export type Contraparte = typeof contraparte.$inferSelect;
 export type TipoContraparte = Contraparte["tipo"];
@@ -69,6 +69,45 @@ export async function cambiarEstadoContraparte(db: Db, perfilId: string, id: str
   await obtener(db, perfilId, id);
   await db.update(contraparte).set({ estado }).where(delPerfil(perfilId, id));
 }
+
+/** HU-06: lo que se elige en otra pantalla: una que ya existe, o el nombre y tipo de una nueva. */
+export interface ContraparteElegida {
+  id?: string;
+  nombre?: string;
+  tipo?: string;
+}
+
+/**
+ * HU-06: el Id de la elegida, que se crea o se reactiva junto con lo que se está guardando. null si no se eligió.
+ * Un nombre que ya tiene una activa usa esa, para no fallar si se agregó mientras tanto o dos veces en el mismo formulario.
+ */
+export async function resolverContraparte(db: Db, perfilId: string, elegida: ContraparteElegida): Promise<string | null> {
+  if (elegida.id) {
+    if (!esUuid(elegida.id)) throw new ErrorSif("Esa contraparte no existe en tu perfil.");
+    const actual = await obtener(db, perfilId, elegida.id);
+    if (actual.estado !== "Activo") await cambiarEstadoContraparte(db, perfilId, actual.id, "Activo");
+    return actual.id;
+  }
+  const nombre = elegida.nombre?.trim();
+  if (!nombre) return null;
+  const [existente] = await db
+    .select({ id: contraparte.id })
+    .from(contraparte)
+    .where(and(eq(contraparte.perfilId, perfilId), eq(contraparte.estado, "Activo"), sql`sif.normalizar_nombre(${contraparte.nombre}) = sif.normalizar_nombre(${nombre})`));
+  if (existente) return existente.id;
+  if (!elegida.tipo) throw new ErrorSif(`Elige a ${nombre} de la lista o agrega a ${nombre} como nueva.`);
+  return crearContraparte(db, perfilId, { nombre, tipo: elegida.tipo });
+}
+
+/** HU-06: todas, para buscar en el formulario por nombre o alias. */
+export async function opcionesContraparte(db: Db, perfilId: string) {
+  return db
+    .select({ id: contraparte.id, nombre: contraparte.nombre, alias: contraparte.alias, activa: sql<boolean>`${contraparte.estado} = 'Activo'` })
+    .from(contraparte)
+    .where(eq(contraparte.perfilId, perfilId))
+    .orderBy(contraparte.estado, sql`sif.normalizar_nombre(${contraparte.nombre})`);
+}
+export type OpcionContraparte = Awaited<ReturnType<typeof opcionesContraparte>>[number];
 
 export interface FiltroContrapartes {
   buscar?: string;

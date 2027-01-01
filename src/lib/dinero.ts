@@ -26,3 +26,17 @@ export function formatearMonto(monto: string, moneda: Moneda): string {
   const cifra = DOS_DECIMALES.format(monto as `${number}`);
   return `${esNegativo(monto) && cifra !== "0.00" ? "−" : ""}$${cifra} ${moneda}`;
 }
+
+const ESCALA = 10_000n;
+const aEntero = (monto: string) => {
+  const [enteros, decimales = ""] = sinSigno(monto).split(".");
+  const valor = BigInt(enteros || "0") * ESCALA + BigInt(decimales.padEnd(4, "0"));
+  return monto.startsWith("-") ? -valor : valor;
+};
+
+/** total − partes, exacto a 4 decimales. Para avisar mientras se captura; lo que se guarda lo calcula la base. */
+export function restarMontos(total: string, partes: string[]): string {
+  const r = partes.reduce((s, p) => s - aEntero(p), aEntero(total));
+  const abs = r < 0n ? -r : r;
+  return `${r < 0n ? "-" : ""}${abs / ESCALA}.${String(abs % ESCALA).padStart(4, "0")}`;
+}

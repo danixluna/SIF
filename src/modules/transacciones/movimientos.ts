@@ -1,0 +1,192 @@
+/**
+ * Movimientos confirmados (EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-03). Aquí se leen y validan los datos de la
+ * persona; los saldos los mueve la base al registrar (D2) y ahí se vuelven a validar las reglas de RT-02.
+ */
+import { and, eq, sql } from "drizzle-orm";
+import { categoria, miembro, transaccion } from "@/db/generado/schema";
+import type { Db } from "@/db/tipos";
+import { esCero, formatearMonto, leerMonto, type Moneda } from "@/lib/dinero";
+import { ErrorSif } from "@/lib/errores";
+import { esFecha, exigirFechaPasada, fechaLarga } from "@/lib/fechas";
+import { esUuid, obligatorio, opcional } from "@/lib/texto";
+import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
+import { COMPARTIDO, DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS, TIPOS, type Tipo } from "./catalogos";
+import { registrarTransaccion, type Hijas, type NuevaTransaccion } from "./confirmarTransaccion";
+
+/** HU-05: todo es opcional. */
+export interface Contexto {
+  motivo?: string;
+  motivoLibre?: string;
+  decision?: string;
+  necesidad?: string;
+  resultado?: string;
+  notas?: string;
+}
+
+export interface NuevoMovimiento extends Contexto {
+  tipo: string;
+  /** El de un ingreso, gasto o ajuste; en una transferencia, de dónde sale. */
+  productoId: string;
+  /** Transferencia: a dónde llega. */
+  destinoId?: string;
+  /** Ajuste: si el saldo sube o baja. */
+  sentido?: string;
+  monto: string;
+  /** Transferencia entre monedas: lo que llegó. */
+  montoDestino?: string;
+  fecha: string;
+  categoriaId?: string;
+  tarjetaId?: string;
+  contraparte?: ContraparteElegida;
+  /** Ingreso y gasto: el Id de un miembro, o COMPARTIDO (HU-11). */
+  deQuien?: string;
+  /** Gasto: lo que deben terceros (EP-12 HU-03). */
+  porCobrar?: { contraparte: ContraparteElegida; monto: string; fechaCompromiso?: string; notas?: string }[];
+}
+
+function deCatalogo<T extends object>(valor: string | undefined, catalogo: T): keyof T | null {
+  if (!valor) return null;
+  if (!Object.hasOwn(catalogo, valor)) throw new ErrorSif("Elige una opción de la lista.");
+  return valor as keyof T;
+}
+
+const leerContexto = (c: Contexto) => ({
+  motivo: deCatalogo(c.motivo, MOTIVOS),
+  motivoLibre: opcional(c.motivoLibre, "el detalle del motivo", 500),
+  tipoDecision: deCatalogo(c.decision, DECISIONES),
+  necesidadPercibida: deCatalogo(c.necesidad, NECESIDADES),
+  resultadoEsperado: deCatalogo(c.resultado, RESULTADOS),
+  notas: opcional(c.notas, "las notas", 1000),
+});
+
+export function leerMontoPositivo(valor: string, campo: string): string {
+  const monto = leerMonto(valor, campo);
+  if (esCero(monto)) throw new ErrorSif(`Revisa ${campo}: debe ser mayor que 0.`);
+  return monto;
+}
+
+/** El producto con su moneda. Que esté activo lo cuida la base (SIFT6). */
+export async function leerProducto(db: Db, perfilId: string, id: string | undefined, falta: string): Promise<{ id: string; moneda: Moneda }> {
+  const [p] = id && esUuid(id)
+    ? ((await db.execute(sql`SELECT id::text, moneda FROM producto WHERE perfil_id = ${perfilId} AND id = ${id}::uuid`)) as unknown as { id: string; moneda: Moneda }[])
+    : [];
+  if (!p) throw new ErrorSif(falta);
+  return p;
+}
+
+/** Activa y del perfil. Que aplique al tipo de movimiento lo cuida la base (SIFT3, SIFT4). */
+async function leerCategoria(db: Db, perfilId: string, id: string | undefined): Promise<string> {
+  const [c] = id && esUuid(id)
+    ? await db.select({ estado: categoria.estado }).from(categoria).where(and(eq(categoria.perfilId, perfilId), eq(categoria.id, id)))
+    : [];
+  if (!c) throw new ErrorSif("Elige la categoría.");
+  if (c.estado !== "Activo") throw new ErrorSif("Esa categoría está inactiva. Elige otra o reactívala.");
+  return id!;
+}
+
+/** HU-11: de una persona, o compartido con la regla de reparto vigente en la fecha del movimiento. */
+async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undefined, fecha: string): Promise<Pick<NuevaTransaccion, "ambito" | "responsableMiembroId">> {
+  if (deQuien === COMPARTIDO) {
+    const [r] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM regla_reparto WHERE perfil_id = ${perfilId} AND vigente_desde <= ${fecha}::date) AS hay`)) as unknown as { hay: boolean }[];
+    if (!r!.hay) throw new ErrorSif(`No hay una regla de reparto para el ${fechaLarga(fecha)}. En Reparto, agrega una que rija desde esa fecha o antes.`);
+    return { ambito: "Compartido" };
+  }
+  const [m] = deQuien && esUuid(deQuien)
+    ? await db.select({ nombre: miembro.nombre, estado: miembro.estado }).from(miembro).where(and(eq(miembro.perfilId, perfilId), eq(miembro.id, deQuien))).for("share")
+    : [];
+  if (!m) throw new ErrorSif("Elige de quién es.");
+  if (m.estado !== "Activo") throw new ErrorSif(`${m.nombre} está inactivo como miembro. Elige a otra persona.`);
+  return { ambito: "Individual", responsableMiembroId: deQuien };
+}
+
+async function leerPorCobrar(db: Db, perfilId: string, lineas: NonNullable<NuevoMovimiento["porCobrar"]>, monto: string, moneda: Moneda): Promise<Hijas["cuentasPorCobrar"]> {
+  const filas = [];
+  for (const l of lineas) {
+    const contraparteId = await resolverContraparte(db, perfilId, l.contraparte);
+    if (!contraparteId) throw new ErrorSif("Escribe quién te debe, o quita ese renglón.");
+    if (l.fechaCompromiso && !esFecha(l.fechaCompromiso)) throw new ErrorSif("La fecha en que te van a pagar no es válida.");
+    filas.push({ contraparteId, monto: leerMontoPositivo(l.monto, "lo que te deben"), fechaCompromiso: l.fechaCompromiso || null, notas: opcional(l.notas, "las notas de lo que te deben", 500) });
+  }
+  if (filas.length > 0) {
+    // CP-16. La base también lo rechaza (SIFX8); aquí el mensaje dice cuánto.
+    const [s] = (await db.execute(sql`
+      SELECT x.suma::text, x.suma > ${monto}::numeric AS excede
+        FROM (SELECT ${sql.join(filas.map((f) => sql`${f.monto}::numeric`), sql` + `)} AS suma) x`)) as unknown as { suma: string; excede: boolean }[];
+    if (s!.excede) throw new ErrorSif(`Lo que te deben suma ${formatearMonto(s!.suma, moneda)}, más que el gasto de ${formatearMonto(monto, moneda)}.`);
+  }
+  return filas;
+}
+
+/** P-10: gastar más de lo disponible se permite, con aviso. */
+async function avisoDisponible(db: Db, perfilId: string, productoId: string): Promise<string | undefined> {
+  const [d] = (await db.execute(sql`
+    SELECT c.nombre, p.moneda, v.saldo_disponible::text AS disponible
+      FROM vw_cuenta_saldo_disponible v
+      JOIN cuenta c   ON c.perfil_id = v.perfil_id AND c.id = v.cuenta_id
+      JOIN producto p ON p.perfil_id = v.perfil_id AND p.id = v.cuenta_id
+     WHERE v.perfil_id = ${perfilId} AND v.saldo_disponible < 0
+       AND v.cuenta_id = COALESCE((SELECT a.cuenta_padre_id FROM apartado a WHERE a.perfil_id = ${perfilId} AND a.id = ${productoId}::uuid), ${productoId}::uuid)`)) as unknown as {
+    nombre: string; moneda: Moneda; disponible: string;
+  }[];
+  return d && `Ojo: el disponible de ${d.nombre} quedó en ${formatearMonto(d.disponible, d.moneda)}.`;
+}
+
+/** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
+export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
+  if (!Object.hasOwn(TIPOS, datos.tipo)) throw new ErrorSif("Elige el tipo de movimiento.");
+  const tipo = datos.tipo as Tipo;
+  const producto = await leerProducto(db, perfilId, datos.productoId, tipo === "Transferencia" ? "Elige de dónde sale el dinero." : "Elige la cuenta.");
+  const montoReal = leerMontoPositivo(datos.monto, "el monto");
+  const fechaReal = exigirFechaPasada(datos.fecha, hoy);
+  const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal };
+  const hijas: Hijas = {};
+
+  if (tipo === "Ajuste") {
+    if (datos.sentido !== "sube" && datos.sentido !== "baja") throw new ErrorSif("Elige si el saldo sube o baja.");
+    fila[datos.sentido === "sube" ? "productoDestinoId" : "productoOrigenId"] = producto.id;
+    fila.notas = obligatorio(datos.notas, "la nota que explica el ajuste", 1000);
+  } else {
+    fila.categoriaId = await leerCategoria(db, perfilId, datos.categoriaId);
+    fila[tipo === "Ingreso" ? "productoDestinoId" : "productoOrigenId"] = producto.id;
+  }
+  if (tipo === "Transferencia") {
+    const destino = await leerProducto(db, perfilId, datos.destinoId, "Elige a dónde llega el dinero.");
+    if (destino.id === producto.id) throw new ErrorSif("Elige dos cuentas distintas.");
+    fila.productoDestinoId = destino.id;
+    if (destino.moneda !== producto.moneda) {
+      fila.montoDestino = leerMontoPositivo(datos.montoDestino ?? "", "el monto que llegó");
+      // P-01: el tipo de cambio sale de los dos montos.
+      const [c] = (await db.execute(sql`SELECT sif.tipo_cambio_resultante(${producto.moneda}::moneda, ${montoReal}::numeric, ${fila.montoDestino}::numeric)::text AS tc`)) as unknown as { tc: string }[];
+      if (esCero(c!.tc) || c!.tc.split(".")[0]!.length > 12) throw new ErrorSif("Revisa los dos montos: el tipo de cambio que resulta no es posible.");
+      fila.tipoCambioAplicado = c!.tc;
+    }
+  }
+  if (tipo === "Ingreso" || tipo === "Gasto") {
+    Object.assign(fila, await leerPertenencia(db, perfilId, datos.deQuien, fechaReal));
+    if (datos.tarjetaId) {
+      if (!esUuid(datos.tarjetaId)) throw new ErrorSif("Esa tarjeta no existe en tu perfil.");
+      fila.tarjetaId = datos.tarjetaId;
+    }
+    if (tipo === "Gasto" && datos.porCobrar?.length) hijas.cuentasPorCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
+  }
+  if (tipo !== "Ajuste" && datos.contraparte) fila.contraparteId = await resolverContraparte(db, perfilId, datos.contraparte);
+
+  const id = await registrarTransaccion(db, fila, hijas);
+  return { id, monto: montoReal, moneda: producto.moneda, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
+}
+
+/**
+ * HU-05: lo que no mueve saldos se puede cambiar después y queda en la bitácora.
+ * Un ajuste no lleva categoría, y un cobro conserva la suya (EP-12 HU-04).
+ */
+export async function clasificarMovimiento(db: Db, perfilId: string, id: string, datos: Contexto & { categoriaId?: string }): Promise<void> {
+  const delPerfil = and(eq(transaccion.perfilId, perfilId), eq(transaccion.id, id));
+  const [t] = esUuid(id)
+    ? await db.select({ tipo: transaccion.tipo, categoriaId: transaccion.categoriaId, cobro: transaccion.cuentaPorCobrarId }).from(transaccion).where(delPerfil).for("update")
+    : [];
+  if (!t) throw new ErrorSif("Ese movimiento no existe en tu perfil.");
+  const contexto = leerContexto(datos);
+  if (t.tipo === "Ajuste") obligatorio(datos.notas, "la nota que explica el ajuste", 1000);
+  const cambia = t.tipo !== "Ajuste" && !t.cobro && datos.categoriaId !== t.categoriaId;
+  await db.update(transaccion).set({ ...contexto, ...(cambia && { categoriaId: await leerCategoria(db, perfilId, datos.categoriaId) }) }).where(delPerfil);
+}

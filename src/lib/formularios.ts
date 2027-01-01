@@ -25,3 +25,10 @@ export const texto = (datos: FormData, campo: string) => String(datos.get(campo)
 export function leerPorcentajes(datos: FormData): Record<string, string> {
   return Object.fromEntries([...datos].filter(([campo]) => campo.startsWith("pct_")).map(([campo, valor]) => [campo.slice(4), String(valor)]));
 }
+
+/** Lo que envía <SelectorContraparte> con ese prefijo. */
+export const leerContraparte = (datos: FormData, prefijo: string) => ({
+  id: texto(datos, `${prefijo}_id`),
+  nombre: texto(datos, `${prefijo}_nombre`),
+  tipo: texto(datos, `${prefijo}_tipo`),
+});
