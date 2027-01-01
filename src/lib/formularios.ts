@@ -1,4 +1,4 @@
-import { mensajeDeError } from "@/modules/perfil-miembros/errores";
+import { mensajeDeRechazo } from "./mensajes";
 
 /** Lo que una acción le devuelve a su formulario. */
 export interface EstadoFormulario {
@@ -8,13 +8,12 @@ export interface EstadoFormulario {
 
 export type Accion = (estado: EstadoFormulario, datos: FormData) => Promise<EstadoFormulario>;
 
-/** Corre la acción y convierte un rechazo conocido en un mensaje; lo inesperado (y los redirect) sigue su camino. */
-export async function intentar(fn: () => Promise<void>, listo?: string): Promise<EstadoFormulario> {
+/** Corre la acción (que puede devolver su propio mensaje de éxito) y convierte un rechazo conocido en un mensaje; lo inesperado (y los redirect) sigue su camino. */
+export async function intentar(fn: () => Promise<string | void>, listo?: string): Promise<EstadoFormulario> {
   try {
-    await fn();
-    return { listo };
+    return { listo: (await fn()) ?? listo };
   } catch (error) {
-    const mensaje = mensajeDeError(error);
+    const mensaje = mensajeDeRechazo(error);
     if (mensaje) return { error: mensaje };
     throw error;
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useEffectEvent, type ComponentProps, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useEffectEvent, useRef, type ComponentProps, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
@@ -12,19 +12,26 @@ interface Props {
   variante?: ComponentProps<typeof Button>["variant"];
   /** Después de guardar sin errores. */
   alGuardar?: () => void;
+  /** Vacía los campos después de guardar, para capturar otro. */
+  limpiar?: boolean;
   className?: string;
   children?: ReactNode;
 }
 
 /** Formulario con una acción del servidor: muestra el rechazo y conserva lo capturado. */
-export function Formulario({ accion, boton, variante, alGuardar, className, children }: Props) {
+export function Formulario({ accion, boton, variante, alGuardar, limpiar, className, children }: Props) {
   const [estado, enviar, enviando] = useActionState(accion, {});
-  const avisar = useEffectEvent(() => alGuardar?.());
+  const formulario = useRef<HTMLFormElement>(null);
+  const avisar = useEffectEvent(() => {
+    if (limpiar) formulario.current?.reset();
+    alGuardar?.();
+  });
   useEffect(() => {
     if (estado.listo) avisar();
   }, [estado]);
   return (
     <form
+      ref={formulario}
       action={enviar}
       onSubmit={(evento) => {
         // React limpia los campos después de una acción de formulario; enviándola aquí se conservan si hay un error.

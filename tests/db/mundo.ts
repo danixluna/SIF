@@ -3,7 +3,7 @@
  * FILAS dice cómo se arma una fila nueva y válida de cada tabla; con las mismas fábricas se crea el mundo
  * y se arman los casos de CP-80, así que una tabla nueva solo se describe aquí una vez.
  */
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { crearPerfil, type Perfil, type Sql } from "./ayudantes";
 
 export type Fila = Record<string, unknown>;
@@ -45,7 +45,7 @@ const producto = (tipo: string) => (m: Ids): Fila => ({
 /** Una fila nueva y válida por tabla: se puede insertar en un mundo ya creado sin chocar con sus registros. */
 export const FILAS: Record<string, (m: Ids) => Fila> = {
   miembro: (m) => ({ id: randomUUID(), perfil_id: m.perfil, nombre: "C", rol: "Otro" }),
-  contraparte: (m) => ({ id: randomUUID(), perfil_id: m.perfil, nombre: "Banco", tipo: "Empresa" }),
+  contraparte: (m) => ({ id: randomUUID(), perfil_id: m.perfil, nombre: `Banco ${randomUUID()}`, tipo: "Empresa" }),
   categoria: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, nombre: `Sub ${randomUUID()}`, categoria_padre_id: m.catGasto, aplica_gasto: true,
   }),
@@ -53,15 +53,15 @@ export const FILAS: Record<string, (m: Ids) => Fila> = {
   tipo_cambio: (m) => ({ id: randomUUID(), perfil_id: m.perfil, fecha: "2027-02-01", mxn_por_usd: "17" }),
   producto: producto("Apartado"), // el único tipo que no necesita titulares propios
   producto_titular: (m) => ({ producto_id: m.cuenta, miembro_id: m.miembroLibre, perfil_id: m.perfil, porcentaje: "50" }),
-  cuenta: (m) => ({ id: m.cuentaLibre, perfil_id: m.perfil, nombre: "Cuenta", tipo_cuenta: "Efectivo" }),
-  apartado: (m) => ({ id: m.apartadoLibre, perfil_id: m.perfil, cuenta_padre_id: m.cuenta, nombre: "Viaje" }),
+  cuenta: (m) => ({ id: m.cuentaLibre, perfil_id: m.perfil, nombre: `Cuenta ${randomUUID()}`, tipo_cuenta: "Efectivo" }),
+  apartado: (m) => ({ id: m.apartadoLibre, perfil_id: m.perfil, cuenta_padre_id: m.cuenta, nombre: `Viaje ${randomUUID()}` }),
   inversion: (m) => ({ id: m.inversionLibre, perfil_id: m.perfil, nombre: "CETES", tipo: "CETES" }),
   deuda: (m) => ({
     id: m.deudaLibre, perfil_id: m.perfil, contraparte_id: m.contraparte, nombre: "TDC", tipo: "TarjetaCredito", monto_original: "0",
   }),
   tarjeta: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, producto_id: m.cuenta, titular_miembro_id: m.miembro,
-    tipo_tarjeta: "Debito", modalidad: "Fisica", terminacion: "1234",
+    tipo_tarjeta: "Debito", modalidad: "Fisica", terminacion: String(randomInt(1, 10_000)).padStart(4, "0"),
   }),
   estado_cuenta_tarjeta: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, deuda_id: m.deuda, fecha_inicio_periodo: "2027-02-01", fecha_corte: "2027-02-28",
@@ -182,7 +182,7 @@ export async function crearMundo(sql: Sql): Promise<Mundo> {
       await alta(clave, undefined, { id: m[clave] });
     }
 
-    await alta("tarjeta", "tarjeta");
+    await alta("tarjeta", "tarjeta", { terminacion: "0000" });
     await alta("estado_cuenta_tarjeta", "estadoCuenta", {
       fecha_inicio_periodo: "2027-01-01", fecha_corte: "2027-01-31", fecha_limite_pago: "2027-02-20",
     });

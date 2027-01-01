@@ -129,7 +129,7 @@ describe("Saldos por tipo de transacción", () => {
 
 describe("Saldos de los escenarios", () => {
   it("CP-86 control de M3: BBVA queda 280 abajo, no 480", async () => {
-    const bbva = await crearCuenta(sql, p, { nombre: "BBVA A" });
+    const bbva = await crearCuenta(sql, p, { nombre: "BBVA M3" });
     await ajuste(bbva, "1000");
     const m3 = await insertarTx(sql, p, { tipo: "Gasto", origen: bbva, monto: "300", categoriaId: otro });
     for (const parte of ["100", "149.9999", "50.0001"]) {
@@ -159,7 +159,7 @@ describe("Saldos de los escenarios", () => {
   });
 
   it("CP-87 caso 3: cuadre corregido en cadena, BBVA queda 35 abajo", async () => {
-    const bbva = await crearCuenta(sql, p, { nombre: "BBVA A" });
+    const bbva = await crearCuenta(sql, p, { nombre: "BBVA AJ3" });
     await ajuste(bbva, "2000");
     const aj3 = await ajuste(bbva, "350", false);
     await ajuste(bbva, "350", true, { transaccion_revertida_id: aj3 });

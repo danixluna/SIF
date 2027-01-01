@@ -1,3 +1,5 @@
+import { ErrorSif } from "./errores";
+
 /** Fechas de negocio: texto AAAA-MM-DD en hora de America/Mexico_City (RT-04). */
 const ZONA = "America/Mexico_City";
 
@@ -11,6 +13,13 @@ export function esFecha(texto: string): boolean {
   if (!/^(19|20)\d{2}-\d{2}-\d{2}$/.test(texto)) return false;
   const fecha = new Date(`${texto}T00:00:00Z`);
   return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === texto;
+}
+
+/** Fecha de algo que ya pasó: válida y no posterior a hoy. */
+export function exigirFechaPasada(fecha: string, hoyEs: string): string {
+  if (!esFecha(fecha)) throw new ErrorSif("La fecha no es válida.");
+  if (fecha > hoyEs) throw new ErrorSif("La fecha no puede ser posterior a hoy.");
+  return fecha;
 }
 
 /** "10 de marzo de 2027". */

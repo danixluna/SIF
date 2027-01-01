@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Campo } from "@/components/campo";
+import { FilaEditable } from "@/components/fila-editable";
 import { Formulario } from "@/components/formulario";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,24 +18,24 @@ function Fila({ categoria: c, hijas = 0 }: { categoria: Categoria; hijas?: numbe
   const activa = c.estado === "Activo";
   const tipos = [c.aplicaIngreso && "Ingreso", c.aplicaGasto && "Gasto", c.aplicaTransferencia && "Transferencia"].filter(Boolean);
   return (
-    <details className={cn("group px-4", c.categoriaPadreId && "pl-9")}>
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-2.5 [&::-webkit-details-marker]:hidden">
-        <span className={cn("min-w-0 break-words", !c.categoriaPadreId && "font-medium", !activa && "text-muted-foreground")}>{c.nombre}</span>
-        {c.esBase && <Badge variant="secondary">Base</Badge>}
-        {!activa && <Badge variant="outline">Inactiva</Badge>}
-        <span className="text-sm text-muted-foreground">{tipos.join(", ")}</span>
-        <span className="ml-auto text-sm text-primary underline-offset-4 group-open:hidden hover:underline">Editar</span>
-        <span className="ml-auto hidden text-sm text-primary underline-offset-4 group-open:inline hover:underline">Cerrar</span>
-      </summary>
-      <div className="grid gap-4 border-t py-4">
-        <Formulario accion={renombrar.bind(null, c.id)} boton="Guardar nombre" variante="outline">
-          <Campo id={`nombre-${c.id}`} name="nombre" etiqueta="Nombre" defaultValue={c.nombre} maxLength={60} required />
-        </Formulario>
-        <Formulario accion={(activa ? desactivar : reactivar).bind(null, c.id)} boton={activa ? "Desactivar" : "Reactivar"} variante={activa ? "destructive" : "default"}>
-          {activa && hijas > 0 && <p className="text-sm text-muted-foreground">También se desactivan sus subcategorías.</p>}
-        </Formulario>
-      </div>
-    </details>
+    <FilaEditable
+      className={cn(c.categoriaPadreId && "pl-9")}
+      resumen={
+        <>
+          <span className={cn("min-w-0 break-words", !c.categoriaPadreId && "font-medium", !activa && "text-muted-foreground")}>{c.nombre}</span>
+          {c.esBase && <Badge variant="secondary">Base</Badge>}
+          {!activa && <Badge variant="outline">Inactiva</Badge>}
+          <span className="text-sm text-muted-foreground">{tipos.join(", ")}</span>
+        </>
+      }
+    >
+      <Formulario accion={renombrar.bind(null, c.id)} boton="Guardar nombre" variante="outline">
+        <Campo id={`nombre-${c.id}`} name="nombre" etiqueta="Nombre" defaultValue={c.nombre} maxLength={60} required />
+      </Formulario>
+      <Formulario accion={(activa ? desactivar : reactivar).bind(null, c.id)} boton={activa ? "Desactivar" : "Reactivar"} variante={activa ? "destructive" : "default"}>
+        {activa && hijas > 0 && <p className="text-sm text-muted-foreground">También se desactivan sus subcategorías.</p>}
+      </Formulario>
+    </FilaEditable>
   );
 }
 

@@ -60,7 +60,7 @@ export async function crearCuenta(
     await tx`INSERT INTO producto (id, perfil_id, tipo_producto, moneda, titularidad)
              VALUES (${id}, ${p.perfilId}, 'Cuenta', ${opciones.moneda ?? "MXN"}, 'Individual')`;
     await tx`INSERT INTO cuenta (id, perfil_id, nombre, tipo_cuenta)
-             VALUES (${id}, ${p.perfilId}, ${opciones.nombre ?? "Cuenta"}, ${tipo})`;
+             VALUES (${id}, ${p.perfilId}, ${opciones.nombre ?? `Cuenta ${id}`}, ${tipo})`;
     await tx`INSERT INTO producto_titular (producto_id, miembro_id, perfil_id, porcentaje)
              VALUES (${id}, ${p.a}, ${p.perfilId}, 100)`;
   });

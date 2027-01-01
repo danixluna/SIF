@@ -7,7 +7,7 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
-  use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${PUERTO_APP}`, locale: "es-MX", timezoneId: "America/Mexico_City", trace: "retain-on-failure" },
+  use: { ...devices["Desktop Chrome"], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1, baseURL: `http://localhost:${PUERTO_APP}`, locale: "es-MX", timezoneId: "America/Mexico_City", trace: "retain-on-failure" },
   webServer: [
     { command: "tsx tests/e2e/preparar.ts", url: `http://127.0.0.1:${PUERTO_AUTH}/listo`, reuseExistingServer: false },
     {
