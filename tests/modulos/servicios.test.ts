@@ -41,7 +41,7 @@ async function nuevo() {
   const cuenta = await como((db) => crearCuenta(db, p.perfilId, { nombre: "Nómina", tipoCuenta: "Efectivo", moneda: "MXN", titulares: { [p.a]: "100" }, saldoInicial: "10000", fechaSaldo: "2027-01-01" }, HOY));
   const categoriaId = await p.categoria("Alimentación");
   const datosServicio = (c: Partial<DatosServicio> = {}): DatosServicio => ({
-    nombre: "Internet", proveedor: { nombre: "Telmex" }, tipo: "Internet", importe: "549", fechaPago: "2027-01-31", periodicidad: "Mensual", productoId: cuenta, categoriaId, deQuien: p.a, necesidad: "Importante", ...c,
+    nombre: "Internet", proveedor: { nombre: "Telmex" }, tipo: "Internet", importe: "549", moneda: "MXN", fechaPago: "2027-01-31", periodicidad: "Mensual", productoId: cuenta, categoriaId, deQuien: p.a, necesidad: "Importante", ...c,
   });
   const servicio = (c: Partial<DatosServicio> = {}) => como((db) => crearServicio(db, p.perfilId, datosServicio(c)));
   const datos = (c: Partial<NuevoMovimiento> = {}): NuevoMovimiento => ({ tipo: "Gasto", productoId: cuenta, monto: "549", fecha: HOY, categoriaId, deQuien: p.a, ...c });
@@ -184,7 +184,7 @@ describe("EP-5 · servicios", () => {
     await s.como((db) => editarServicio(db, s.perfilId, id, s.datosServicio({ importe: "599" })));
     expect(await s.verServicio(id)).toMatchObject({ importe: "599.0000", desactualizados: 1 });
     expect((await s.ver(planeado)).monto).toBe("549.0000");
-    expect(await s.como((db) => actualizarPlaneados(db, s.perfilId, id))).toBe(1);
+    expect(await s.como((db) => actualizarPlaneados(db, s.perfilId, id, HOY))).toBe(1);
     expect([(await s.ver(planeado)).monto, (await s.ver(pagado)).monto]).toEqual(["599.0000", "549.0000"]);
     expect((await s.verServicio(id)).desactualizados).toBe(0);
   });
@@ -215,10 +215,38 @@ describe("EP-5 · servicios", () => {
     expect((await s.listar({ deQuien: s.b })).servicios.map((x) => x.nombre)).toEqual(["Limpieza"]);
     expect((await s.listar({ deQuien: COMPARTIDO })).servicios.map((x) => x.nombre)).toEqual(["Luz"]);
     const usd = await s.como((db) => crearCuenta(db, s.perfilId, { nombre: "Dólares", tipoCuenta: "Efectivo", moneda: "USD", titulares: { [s.a]: "100" }, saldoInicial: "0", fechaSaldo: "2027-01-01" }, HOY));
-    await s.servicio({ nombre: "Música", tipo: "Entretenimiento", importe: "10", productoId: usd });
+    await s.servicio({ nombre: "Música", tipo: "Entretenimiento", importe: "10", moneda: "USD", productoId: usd });
     expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "1600.0000" }, { moneda: "USD", mensual: "10.0000" }]);
     await s.como((db) => guardarTipoCambio(db, s.perfilId, HOY, "17.5", HOY));
     expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "1775.0000" }]);
+  });
+
+  it("CP-107 (U-8): cobra en su moneda aunque se pague con una cuenta de otra", async () => {
+    const s = await nuevo();
+    const usd = await s.como((db) => crearCuenta(db, s.perfilId, { nombre: "Dólares", tipoCuenta: "Efectivo", moneda: "USD", titulares: { [s.a]: "100" }, saldoInicial: "100", fechaSaldo: "2027-01-01" }, HOY));
+    const id = await s.servicio({ productoId: usd });
+    expect(await s.verServicio(id)).toMatchObject({ importe: "549.0000", moneda: "MXN", mensual: "549.00", producto: "Dólares" });
+    expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "549.0000" }]);
+    expect(await falla(s.servicio({ nombre: "Otro", moneda: "EUR" }))).toBe("Elige en qué moneda se cobra.");
+
+    // Lo pagado es lo que salió de la cuenta; el importe del servicio no cambia.
+    await s.mover({ productoId: usd, monto: "31.02", servicio: { servicioId: id, ocurrencia: "2027-01-31" } });
+    expect(await saldo(sql, "cuenta", usd)).toBe("68.9800");
+    expect(await s.verServicio(id)).toMatchObject({ importe: "549.0000", pagos: [{ monto: "31.0200", moneda: "USD" }] });
+
+    // Lo planeado es un estimado: sin tipo de cambio no se compara ni se cambia.
+    const enUsd = await s.planear({ productoId: usd, monto: "30", fecha: "2027-02-28", servicio: { servicioId: id, ocurrencia: "2027-02-28" } });
+    const enMxn = await s.planear({ monto: "500", fecha: "2027-03-31", servicio: { servicioId: id, ocurrencia: "2027-03-31" } });
+    const actualizar = () => s.como((db) => actualizarPlaneados(db, s.perfilId, id, HOY));
+    expect(await s.verServicio(id)).toMatchObject({ desactualizados: 1, equivale: null });
+    expect(await actualizar()).toBe(1);
+    expect([(await s.ver(enUsd)).monto, (await s.ver(enMxn)).monto]).toEqual(["30.0000", "549.0000"]);
+    await s.como((db) => guardarTipoCambio(db, s.perfilId, HOY, "17.5", HOY));
+    expect(await s.verServicio(id)).toMatchObject({ desactualizados: 1, equivale: { importe: "31.37", moneda: "USD" } });
+    expect(await actualizar()).toBe(1);
+    expect([(await s.ver(enUsd)).monto, (await s.ver(enMxn)).monto]).toEqual(["31.3700", "549.0000"]);
+    expect((await s.verServicio(id)).desactualizados).toBe(0);
+    await s.cuadra();
   });
 
   it("CP-82: corregir el pago de un servicio conserva su vínculo y sus etiquetas", async () => {

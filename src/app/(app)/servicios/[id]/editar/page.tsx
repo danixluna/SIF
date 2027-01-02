@@ -38,6 +38,7 @@ export default async function PaginaServicioEditar({ params }: { params: Promise
           proveedor: fila.proveedorId,
           tipo: fila.tipo,
           importe: paraCampo(fila.importeActual),
+          moneda: fila.moneda,
           fechaPago: fila.fechaPago,
           periodicidad: fila.periodicidad,
           // Lo que ya no está activo queda por elegir.

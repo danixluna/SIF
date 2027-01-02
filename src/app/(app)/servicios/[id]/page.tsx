@@ -8,7 +8,7 @@ import { Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatearMonto } from "@/lib/dinero";
+import { formatearMonto, type Moneda } from "@/lib/dinero";
 import { fechaCorta, fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { CONTRATOS, METODOS_PAGO, PERIODICIDADES, TIPOS_SERVICIO } from "@/modules/servicios/catalogos";
@@ -20,12 +20,14 @@ export const metadata = { title: "Servicio" };
 
 const LISTO: Record<string, string> = { pagado: "Listo. Se registró el pago.", anotado: "Listo. Se anotó el pago, sin cambiar tus saldos." };
 
-const Pagos = ({ nombre, pagos }: { nombre: string; pagos: PagoServicio[] }) => (
+const Pagos = ({ nombre, pagos, moneda }: { nombre: string; pagos: PagoServicio[]; /** La del servicio. */ moneda: Moneda }) => (
   <ul aria-label={nombre} className="divide-y">
     {pagos.map((p) => (
       <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 py-2">
         <Enlace href={`/movimientos/${p.id}`}>{fechaLarga(p.fecha)}</Enlace>
-        <span className="text-sm text-muted-foreground">{!p.ocurrencia ? "Cargo extra" : p.ocurrencia !== p.fecha && `El del ${fechaCorta(p.ocurrencia)}`}</span>
+        <span className="text-sm text-muted-foreground">
+          {[!p.ocurrencia ? "Cargo extra" : p.ocurrencia !== p.fecha && `El del ${fechaCorta(p.ocurrencia)}`, p.estado === "Planeada" && p.moneda !== moneda && "Estimado"].filter(Boolean).join(" · ")}
+        </span>
         <Monto valor={p.monto} moneda={p.moneda} className="ml-auto" />
       </li>
     ))}
@@ -84,18 +86,18 @@ export default async function PaginaServicio({ params, searchParams }: { params:
       )}
       {(s.planeados.length > 0 || s.desactualizados > 0) && (
         <Seccion titulo="Por venir">
-          <Pagos nombre="Por venir" pagos={s.planeados} />
+          <Pagos nombre="Por venir" pagos={s.planeados} moneda={s.moneda} />
           {activo && s.desactualizados > 0 && (
             <div className="grid gap-2 rounded-md border border-primary/30 bg-accent/50 px-3 py-2 text-sm">
               <p>
-                {s.desactualizados === 1 ? "Un pago planeado tiene" : `${s.desactualizados} pagos planeados tienen`} un monto distinto de {formatearMonto(s.importe, s.moneda)}, el importe de hoy.
+                {s.desactualizados === 1 ? "Un pago planeado tiene" : `${s.desactualizados} pagos planeados tienen`} un monto distinto de {formatearMonto(s.importe, s.moneda)}, el importe de hoy{s.equivale && ` (unos ${formatearMonto(s.equivale.importe, s.equivale.moneda)} con el último tipo de cambio)`}.
               </p>
               <Formulario accion={actualizar.bind(null, id)} boton="Ponerles el importe de hoy" variante="outline" />
             </div>
           )}
         </Seccion>
       )}
-      <Seccion titulo="Pagos">{s.pagos.length > 0 ? <Pagos nombre="Pagos" pagos={s.pagos} /> : <p className="text-sm text-muted-foreground">Aún no hay pagos registrados.</p>}</Seccion>
+      <Seccion titulo="Pagos">{s.pagos.length > 0 ? <Pagos nombre="Pagos" pagos={s.pagos} moneda={s.moneda} /> : <p className="text-sm text-muted-foreground">Aún no hay pagos registrados.</p>}</Seccion>
       <Seccion titulo="Datos" accion={<Enlace href={`/servicios/${id}/editar`}>Editar</Enlace>}>
         <Datos
           datos={[

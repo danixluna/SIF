@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Db } from "@/db/tipos";
+import { hoy } from "@/lib/fechas";
 import { intentar, leerContraparte, texto, type EstadoFormulario } from "@/lib/formularios";
 import { conPerfil, type Perfil } from "@/lib/sesion";
 import { actualizarPlaneados, crearServicio, darDeBaja, editarServicio, reactivarServicio, type DatosServicio } from "@/modules/servicios/servicios";
@@ -18,6 +19,7 @@ const leerServicio = (datos: FormData): DatosServicio => ({
   proveedor: leerContraparte(datos, "proveedor"),
   tipo: texto(datos, "tipo"),
   importe: texto(datos, "importe"),
+  moneda: texto(datos, "moneda"),
   fechaPago: texto(datos, "fecha_pago"),
   periodicidad: texto(datos, "periodicidad"),
   productoId: texto(datos, "producto"),
@@ -53,7 +55,7 @@ export async function editar(id: string, _: EstadoFormulario, datos: FormData): 
 /** HU-02. */
 export async function actualizar(id: string) {
   return guardar(async (db, p) => {
-    const n = await actualizarPlaneados(db, p.id, id);
+    const n = await actualizarPlaneados(db, p.id, id, hoy());
     return n === 1 ? "Se actualizó 1 pago planeado." : `Se actualizaron ${n} pagos planeados.`;
   });
 }

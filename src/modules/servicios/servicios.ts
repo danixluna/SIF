@@ -2,10 +2,10 @@
  * Servicios recurrentes (EP-5). Un servicio no mueve dinero: dice qué se paga, cuándo y cuánto, y de ahí salen sus gastos, planeados o ya
  * pagados (EP-10). Sus fechas las calcula la base (sif.proximos_pagos, 0020): siempre desde la primera (RT-05, S-3).
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 import { categoria, miembro, servicio, transaccion, transaccionReparto } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
-import type { Moneda } from "@/lib/dinero";
+import { estimarEnOtra, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { esFecha } from "@/lib/fechas";
 import { esUuid, obligatorio, opcional } from "@/lib/texto";
@@ -14,17 +14,20 @@ import { tipoCambioEn } from "@/modules/productos/tipoCambio";
 import { COMPARTIDO, NECESIDADES, type ESTADOS } from "@/modules/transacciones/catalogos";
 import { nombreProducto } from "@/modules/transacciones/consultas";
 import { leerMontoPositivo, leerProducto } from "@/modules/transacciones/movimientos";
-import { CONTRATOS, METODOS_PAGO, PERIODICIDADES, TIPOS_SERVICIO, type TipoServicio } from "./catalogos";
+import { CONTRATOS, METODOS_PAGO, MONEDAS, PERIODICIDADES, TIPOS_SERVICIO, type TipoServicio } from "./catalogos";
 
 export interface DatosServicio {
   nombre: string;
   proveedor: ContraparteElegida;
   tipo: string;
+  /** En la moneda en que se cobra. */
   importe: string;
+  /** En la que cobra el proveedor, sin importar con qué se pague (U-8). */
+  moneda: string;
   /** La de su primer pago, o la del siguiente si ya lo tenías. Las demás se cuentan desde ahí. */
   fechaPago: string;
   periodicidad: string;
-  /** Con qué se paga. Su moneda es la del importe (U-5). */
+  /** Con qué se paga. Puede ser de otra moneda: lo que sale de ahí se captura en cada pago. */
   productoId?: string;
   categoriaId?: string;
   metodoPago?: string;
@@ -54,6 +57,7 @@ async function leer(db: Db, perfilId: string, d: DatosServicio) {
   const nombre = obligatorio(d.nombre, "el nombre del servicio", 60);
   const tipo = elegir(d.tipo, TIPOS_SERVICIO, "Elige el tipo de servicio.");
   const importeActual = leerMontoPositivo(d.importe, "el importe");
+  const moneda = elegir(d.moneda, MONEDAS, "Elige en qué moneda se cobra.");
   if (!esFecha(d.fechaPago)) throw new ErrorSif("Escribe la fecha de un pago.");
   const periodicidad = elegir(d.periodicidad, PERIODICIDADES, "Elige cada cuándo se paga.");
   const necesidad = elegir(d.necesidad, NECESIDADES, "Elige qué tan necesario es.");
@@ -72,7 +76,7 @@ async function leer(db: Db, perfilId: string, d: DatosServicio) {
   const proveedorId = await resolverContraparte(db, perfilId, { ...d.proveedor, tipo: d.proveedor.tipo || "Empresa" });
   if (!proveedorId) throw new ErrorSif("Escribe a quién se le paga.");
   return {
-    nombre, tipo, importeActual, fechaPago: d.fechaPago, periodicidad, necesidad, tipoContrato, proveedorId, productoId, fechaContratacion, fechaFinContrato,
+    nombre, tipo, importeActual, moneda, fechaPago: d.fechaPago, periodicidad, necesidad, tipoContrato, proveedorId, productoId, fechaContratacion, fechaFinContrato,
     categoriaId: d.categoriaId || null,
     metodoPago: d.metodoPago ? elegir(d.metodoPago, METODOS_PAGO, "Elige cómo se paga.") : null,
     ambitoPredeterminado: d.deQuien === COMPARTIDO ? ("Compartido" as const) : ("Individual" as const),
@@ -106,10 +110,19 @@ export async function editarServicio(db: Db, perfilId: string, id: string, datos
 
 const planeadosDe = (perfilId: string, id: string) => and(eq(transaccion.perfilId, perfilId), eq(transaccion.servicioId, id), eq(transaccion.estadoTransaccion, "Planeada"));
 
-/** HU-02: pone el importe de hoy en los pagos planeados. Un reparto por montos ya no sumaría, así que ese vuelve al de siempre. */
-export async function actualizarPlaneados(db: Db, perfilId: string, id: string): Promise<number> {
+/** Su importe en la otra moneda, con el último tipo de cambio. null si no hay ninguno. */
+async function estimado(db: Db, perfilId: string, importe: string, moneda: Moneda, hoy: string) {
+  const tc = await tipoCambioEn(db, perfilId, hoy);
+  return tc && estimarEnOtra(importe, moneda, tc.mxnPorUsd);
+}
+/** Lo que se espera de un pago según la moneda de su cuenta. Sin tipo de cambio, lo de la otra moneda queda en NULL y no se compara. */
+const esperadoHoy = (columna: SQLWrapper, moneda: Moneda, importe: string, enOtra: string | null) => sql`CASE WHEN ${columna} = ${moneda}::moneda THEN ${importe}::numeric ELSE ${enOtra}::numeric END`;
+
+/** HU-02: pone el importe de hoy en los pagos planeados; en los de otra moneda, su estimado. Un reparto por montos ya no sumaría, así que ese vuelve al de siempre. */
+export async function actualizarPlaneados(db: Db, perfilId: string, id: string, hoy: string): Promise<number> {
   const s = await obtener(db, perfilId, id);
-  const filas = await db.update(transaccion).set({ montoEsperado: s.importeActual }).where(and(planeadosDe(perfilId, id), sql`${transaccion.montoEsperado} <> ${s.importeActual}::numeric`)).returning({ id: transaccion.id });
+  const esperado = esperadoHoy(transaccion.moneda, s.moneda, s.importeActual, await estimado(db, perfilId, s.importeActual, s.moneda, hoy));
+  const filas = await db.update(transaccion).set({ montoEsperado: esperado }).where(and(planeadosDe(perfilId, id), sql`${transaccion.montoEsperado} <> ${esperado}`)).returning({ id: transaccion.id });
   if (filas.length > 0)
     await db.delete(transaccionReparto).where(and(eq(transaccionReparto.perfilId, perfilId), inArray(transaccionReparto.transaccionId, filas.map((f) => f.id)), sql`${transaccionReparto.monto} IS NOT NULL`));
   return filas.length;
@@ -146,14 +159,12 @@ export interface ServicioListado {
   deQuien: string | null;
 }
 
-const MONEDA = sql`COALESCE(p.moneda, 'MXN')`;
 const MENSUAL = sql`(s.importe_actual * sif.periodos_por_anio(s.periodicidad) / 12)`;
 const COLUMNAS = (hoy: string) => sql`
-  s.id::text, s.nombre, s.tipo, s.estado, k.nombre AS proveedor, s.importe_actual::text AS importe, ${MONEDA} AS moneda, s.periodicidad, round(${MENSUAL}, 2)::text AS mensual,
+  s.id::text, s.nombre, s.tipo, s.estado, k.nombre AS proveedor, s.importe_actual::text AS importe, s.moneda, s.periodicidad, round(${MENSUAL}, 2)::text AS mensual,
   CASE WHEN s.estado = 'Activo' THEN COALESCE(x.fecha, (SELECT q.fecha FROM sif.proximos_pagos(s, ${hoy}::date, 1) q)) END::text AS proxima, x.id::text AS "planeadoId", m.nombre AS "deQuien"`;
 const UNIONES = sql`
   JOIN contraparte k   ON k.perfil_id = s.perfil_id AND k.id = s.proveedor_id
-  LEFT JOIN producto p ON p.perfil_id = s.perfil_id AND p.id = s.producto_id
   LEFT JOIN miembro m  ON m.perfil_id = s.perfil_id AND m.id = s.miembro_predeterminado_id
   LEFT JOIN LATERAL (SELECT t.id, t.fecha_esperada AS fecha FROM transaccion t
                       WHERE t.perfil_id = s.perfil_id AND t.servicio_id = s.id AND t.estado_transaccion = 'Planeada' ORDER BY t.fecha_esperada, t.id LIMIT 1) x ON true`;
@@ -179,10 +190,10 @@ export async function listarServicios(db: Db, perfilId: string, hoy: string, f: 
   const hayDolares = servicios.some((s) => s.moneda === "USD" && s.estado === "Activo");
   const tipoCambio = hayDolares ? await tipoCambioEn(db, perfilId, hoy) : null;
   // Cada uno se redondea a 4 decimales antes de sumar (RT-04).
-  const enPesos = tipoCambio ? sql`CASE p.moneda WHEN 'USD' THEN ${tipoCambio.mxnPorUsd}::numeric ELSE 1 END` : sql`1`;
+  const enPesos = tipoCambio ? sql`CASE s.moneda WHEN 'USD' THEN ${tipoCambio.mxnPorUsd}::numeric ELSE 1 END` : sql`1`;
   const totales = (await db.execute(sql`
-    SELECT ${tipoCambio ? sql`'MXN'` : MONEDA} AS moneda, sum(round(${MENSUAL} * ${enPesos}, 4))::text AS mensual
-      FROM servicio s LEFT JOIN producto p ON p.perfil_id = s.perfil_id AND p.id = s.producto_id
+    SELECT ${tipoCambio ? sql`'MXN'` : sql`s.moneda`} AS moneda, sum(round(${MENSUAL} * ${enPesos}, 4))::text AS mensual
+      FROM servicio s
      WHERE ${donde} AND s.estado = 'Activo' GROUP BY 1 ORDER BY 1`)) as unknown as { moneda: Moneda; mensual: string }[];
   const [otros] = (await db.execute(sql`SELECT count(*) FILTER (WHERE estado = 'Inactivo')::int AS bajas FROM servicio WHERE perfil_id = ${perfilId}`)) as unknown as { bajas: number }[];
   return { servicios: [...servicios], totales: [...totales], tipoCambio, bajas: otros!.bajas };
@@ -217,8 +228,9 @@ export async function detalleServicio(db: Db, perfilId: string, id: string, hoy:
         FROM transaccion t
        WHERE t.perfil_id = ${perfilId} AND t.servicio_id = ${id}::uuid AND t.transaccion_revertida_id IS NULL AND t.estado_transaccion <> 'Anulada') y
      WHERE y.monto::numeric > 0 ORDER BY y.estado = 'Planeada' DESC, CASE WHEN y.estado = 'Planeada' THEN y.fecha END, y.fecha DESC, y.id LIMIT 24`)) as unknown as PagoServicio[];
+  const enOtra = await estimado(db, perfilId, base.importe, base.moneda, hoy);
   const [otros] = (await db.execute(sql`
-    SELECT count(*)::int AS n FROM transaccion t WHERE t.perfil_id = ${perfilId} AND t.servicio_id = ${id}::uuid AND t.estado_transaccion = 'Planeada' AND t.monto_esperado <> ${base.importe}::numeric`)) as unknown as { n: number }[];
+    SELECT count(*)::int AS n, COALESCE(bool_or(t.moneda <> ${base.moneda}::moneda), false) AS otra FROM transaccion t WHERE t.perfil_id = ${perfilId} AND t.servicio_id = ${id}::uuid AND t.estado_transaccion = 'Planeada' AND t.monto_esperado <> ${esperadoHoy(sql`t.moneda`, base.moneda, base.importe, enOtra)}`)) as unknown as { n: number; otra: boolean }[];
   return {
     ...base,
     fila: fila!,
@@ -226,6 +238,8 @@ export async function detalleServicio(db: Db, perfilId: string, id: string, hoy:
     pagos: [...pagos].filter((p) => p.estado !== "Planeada"),
     /** Los planeados con un importe distinto del de hoy (HU-02). */
     desactualizados: otros!.n,
+    /** Su importe en la otra moneda, si alguno de esos sale de una cuenta en ella. */
+    equivale: otros!.otra && enOtra ? { importe: enOtra, moneda: base.moneda === "MXN" ? ("USD" as const) : ("MXN" as const) } : null,
   };
 }
 export type DetalleServicio = NonNullable<Awaited<ReturnType<typeof detalleServicio>>>;

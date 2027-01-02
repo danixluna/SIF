@@ -161,4 +161,47 @@ test("un servicio, sus pagos planeados y un archivo", async ({ page }) => {
   await aviso("Dado de baja");
   await boton("Reactivar").click();
   await expect(enlace("Ya lo pagué")).toBeVisible();
+
+  // U-8: el servicio cobra en pesos aunque se pague con una cuenta en dólares; en cada pago se anota lo que salió.
+  await page.goto("/cuentas/nueva");
+  await campo("Nombre").fill("Ahorro en dólares");
+  await campo("Tipo").selectOption({ label: "Efectivo" });
+  await campo("Moneda").selectOption("USD");
+  await campo("Saldo inicial").fill("100");
+  await boton("Crear cuenta").click();
+  await expect(page.getByRole("heading", { name: "Ahorro en dólares" })).toBeVisible();
+  await page.goto(`${servicio}/editar`);
+  await campo("Con qué se paga (opcional)").selectOption({ label: "Ahorro en dólares (USD)" });
+  await expect(campo("Cuánto se paga cada vez (MXN)")).toHaveValue("599.00");
+  await foto(page, "7-servicio-otra-moneda");
+  await boton("Guardar cambios").click();
+  await enlace("Ya lo pagué").click();
+  await expect(campo("Cuánto salió (USD)")).toHaveValue("");
+  await aviso("El servicio cobra $599.00 MXN. Pon lo que salió de la cuenta.");
+  // Si se cambia de cuenta, lo propuesto cambia con ella.
+  await campo("De dónde salió").selectOption({ label: "Nómina" });
+  await expect(campo("Monto (MXN)")).toHaveValue("599.00");
+  await campo("De dónde salió").selectOption({ label: "Ahorro en dólares (USD)" });
+  await campo("Cuánto salió (USD)").fill("34.23");
+  await aviso("Si el servicio cobró $599.00 MXN, el dólar salió a 17.4993 pesos.");
+  await foto(page, "8-pago-otra-moneda");
+  await boton("Registrar pago").click();
+  await expect(page.getByRole("list", { name: "Pagos" }).getByText("$34.23 USD")).toBeVisible();
+  // Lo planeado es un estimado.
+  await page.goto("/cuentas");
+  await campo("Pesos por dólar").fill("17.5");
+  await boton("Guardar tipo de cambio").click();
+  await aviso("17.5 pesos por dólar");
+  await page.goto(servicio);
+  await page.getByRole("link", { name: /^Anotar el del/ }).click();
+  await expect(campo("Cuánto esperas (USD)")).toHaveValue("34.23");
+  await aviso("El servicio cobra $599.00 MXN. Esto es un estimado, a 17.5 pesos por dólar.");
+  await boton("Anotar pago").click();
+  const planeado = page.getByRole("list", { name: "Por venir" }).locator("li");
+  await expect(planeado).toContainText("Estimado");
+  await foto(page, "9-servicio-estimado");
+  await planeado.getByRole("link").click();
+  await enlace("Ya pasó").click();
+  await expect(campo("Cuánto salió (USD)")).toHaveValue("");
+  await aviso("cerca de $34.23 USD");
 });
