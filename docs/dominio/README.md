@@ -4,24 +4,24 @@ Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditor
 
 ## Versiones vigentes (1-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.9. Recogen las decisiones L-1 a L-4 (puntos 40 a 43).
+Tabla 1.1 del Plan de Desarrollo v0.10. Recogen las decisiones L-1 a L-4 (puntos 40 a 43) y T-1 a T-7 (puntos 56 a 68).
 
 | Documento | Versión vigente |
 |---|---|
-| Modelo de dominio | `Domain_v0.23.md` |
-| Modelo relacional | `ModeloRelacional_v0.15.md` |
-| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.12.md` (112 HU, 12 épicas) |
-| Épicas | `SIF_Epicas_MVP_v0.9.md` |
-| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.9.md` (CP-01 a CP-89, PM-01 a PM-08) |
-| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.8.md` |
-| Plan de desarrollo | `Plan_Desarrollo_v0.9.md` |
+| Modelo de dominio | `Domain_v0.24.md` |
+| Modelo relacional | `ModeloRelacional_v0.16.md` |
+| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.13.md` (115 HU, 12 épicas) |
+| Épicas | `SIF_Epicas_MVP_v0.10.md` |
+| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.10.md` (CP-01 a CP-100, PM-01 a PM-09) |
+| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.9.md` |
+| Plan de desarrollo | `Plan_Desarrollo_v0.10.md` |
 | Auditoría integral pre-desarrollo | `auditoria/Auditoria_SIF_Integral_2026-12-19.md` |
 
 Antes de trabajar, revisa en Dropbox si hay una versión más nueva que las de esta tabla.
 
-## Cómo se tradujo el Modelo v0.15 a SQL
+## Cómo se tradujo el Modelo v0.16 a SQL
 
-`db/migrations` sigue `ModeloRelacional_v0.15.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
+`db/migrations` sigue `ModeloRelacional_v0.16.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
 
 ### Puntos por confirmar con el dueño del producto
 
@@ -29,7 +29,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 
 1. **Reversión de una transferencia entre monedas.** El Domain dice que se devuelve con origen y destino invertidos, y el Modelo suma el `MontoReal` de las reversiones contra el `MontoReal` de la original. En una transferencia invertida, el `MontoReal` va en otra moneda. El esquema cuenta cada reversión por moneda: lo que está en la moneda del origen de la original cuenta contra `MontoReal` y lo demás contra `MontoDestino` (`sif.importe_revertido`). Así CP-86 fila p da el resultado esperado.
 2. **Catálogos sin valores en el Domain:** `MetodoPago` (Servicio y Nómina), `Liquidez` y `NivelRiesgo` (Inversión) y `Prioridad` de Concepto Presupuestal quedan como texto libre hasta definir sus valores.
-3. **Estado de una deuda:** `Producto.Estado` usa `Activo` para "Activa" y `Liquidada`; una deuda no puede quedar `Inactivo` (P-09).
+3. **Estado de una deuda:** `Producto.Estado` usa `Activo` para "Activa" y `Liquidada`; `Inactivo` es una deuda archivada (T-3, punto 65).
 4. **Tipo de deuda:** se guarda la hoja (`TarjetaCredito`, `Familiar`, `MSI`…); el grupo (Crédito, Préstamo personal…) se obtiene con `sif.grupo_tipo_deuda`.
 5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Cashback, Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas categorías.
 6. **Servicio Compartido:** el modelo pide miembro predeterminado si el ámbito es Individual; el esquema además lo deja vacío si es Compartido.
@@ -57,10 +57,10 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 26. **Cobro de algo que pagó una cuenta mancomunada (EP-12 HU-04):** el dinero es de sus titulares, según su porcentaje. Un cobro lleva siempre la categoría Reembolsos y no cuenta como ingreso de nadie (P-13g).
 27. **Moneda del cobro:** la misma que la del gasto. Si pagan en otra, se registra a una cuenta de la moneda del gasto y luego se transfiere.
 28. **Compartido sin regla vigente en la fecha:** ya no pasa (punto 40): el reparto no depende de la fecha.
-29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo. Lo corregido y lo deshecho se oculta, y cada movimiento se ve como quedó, salvo que se elija "Mostrar correcciones" (decisión de Luna, 1-ene-2027). Una devolución de dinero sí se ve.
+29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo. Lo corregido y lo deshecho se oculta, y cada movimiento se ve como quedó, salvo que se elija "Mostrar correcciones" (T-7; decisión de Luna, 1-ene-2027). Una devolución de dinero sí se ve.
 30. **Movimiento anterior al último Ajuste de la cuenta:** se acepta con un aviso, porque ese saldo quizá ya lo incluía.
 31. **Condonar (EP-12 HU-06)** pide una nota y solo lo revierte corregir el gasto (punto 36). El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
-32. **Fecha de una corrección (EP-10 HU-12):** la reversión lleva la fecha en que se corrige y el movimiento correcto, la suya. Entre las dos, el saldo histórico de la cuenta equivocada sigue mostrando el error.
+32. **Fecha de una corrección (EP-10 HU-12):** la reversión lleva la fecha en que se corrige y el movimiento correcto, la suya. Entre las dos, el saldo histórico de la cuenta equivocada sigue mostrando el error. Para un corte o un cuadre de ese día ya no cuenta (punto 68).
 33. **Ingreso cancelado (EP-10 HU-10):** su reversión es un Gasto con la misma categoría del ingreso, aunque esa categoría no aplique a gastos (0015).
 34. **Cobros de un gasto que se corrige (HU-12):** los documentos no lo dicen. Cada cobro se revierte y se registra otra vez, con su cuenta y su fecha, en la cuenta por cobrar del gasto correcto. Se rechaza si esa persona queda debiendo menos de lo que ya pagó.
 35. **Cobro de algo condonado:** se puede revertir y corregir. Lo que se deja de cobrar queda pendiente; el monto condonado no cambia (0015).
@@ -88,20 +88,35 @@ También por confirmar. Donde los documentos no dicen cómo, se eligió esto:
 47. **Reaviso (CP-71):** si en el mismo paso se deshace un pago y se registra el correcto, no hay aviso.
 48. **Costo del crédito (P1-07):** en una tarjeta de crédito no se muestra, porque no tiene un monto original; en su lugar va la suma de intereses y comisiones registrados. Una disposición posterior (Transferencia que sale de la deuda) cuenta como dinero recibido.
 49. **Confirmar otra vez un estado de cuenta (HU-10)** solo cambia lo que dijo el banco, no el saldo al corte guardado.
-50. **Movimiento corregido de un periodo ya cerrado:** la reversión lleva la fecha de hoy (punto 32), así que en el saldo de aquel corte siguen los dos, el equivocado y el correcto. Si no cuadra con el banco, se ajusta.
-51. **Tarjeta de crédito en ceros:** queda Liquidada (P-04), pero se sigue mostrando entre las activas y su nombre no se puede repetir.
+50. **Movimiento corregido de un periodo ya cerrado:** la reversión lleva la fecha de hoy (punto 32), pero desde 0019 un estado de cuenta Estimado queda sin el error (punto 68). Uno Confirmado no cambia.
+51. **Tarjeta de crédito en ceros:** queda Liquidada (P-04), pero se sigue mostrando entre las activas y su nombre no se puede repetir. Si ya no se usa, se archiva (punto 65).
 52. **Categoría base "Intereses"**, subcategoría de Comisiones, con clave `intereses`: de ahí salen los intereses del periodo. A los perfiles que ya tenían una con ese nombre se les conserva.
 53. **Capital de una inversión al deshacer una venta (P1-13):** regresa exactamente lo que la venta quitó, que se guarda en `transaccion.capital_retirado`. El capital capturado en "ya la tenía" no se edita después.
 54. **Valuar una inversión (EP-3 HU-09):** no se acepta una fecha anterior a la última valuación. Si vale lo mismo, solo avanza la fecha.
 55. **Liquidez y riesgo de una inversión (punto 2):** se proponen Inmediata, En unos días, Hasta que venza y Difícil de vender; y Bajo, Medio y Alto. Son opcionales.
 
-### Cashback en una tarjeta de crédito (pedido de Luna, 1-ene-2027; 0018)
+### Cashback en una tarjeta de crédito (pedido de Luna, 1-ene-2027; T-6; 0018)
 
 56. **Categoría base "Cashback"**, con clave `cashback`: aplica a Ingreso y puede llegar a una cuenta o a una deuda. En una deuda baja lo que se debe, cuenta como ingreso de la persona elegida y, como todo Ingreso, no cuenta como pago del estado de cuenta (HU-11). A los perfiles que ya tenían una con ese nombre se les conserva.
 57. **Rendimientos sigue sin llegar a una deuda:** el rendimiento de una cuenta que no se quiere registrar en SIF se captura como Cashback en la tarjeta, con una nota.
 58. **Solo se ofrecen las categorías que el producto acepta**, al registrar, corregir o reclasificar un movimiento.
 
-**Documentos de Dropbox por actualizar** (punto 56); cada uno necesita una versión nueva: `Domain_v0.23` (lista base de categorías, su aplicabilidad y movimientos frecuentes), `ModeloRelacional_v0.15` (categorías de un Ingreso hacia una deuda) y `SIF_Historias_Usuario_MVP_v0.12` (RT-02).
+### Compras a meses, ciclos y archivar (decisiones T-1 a T-7, 1-ene-2027; 0019)
+
+Luna decidió que una compra a meses cuenta completa el día de la compra, que vive en su tarjeta y afecta su límite, que una deuda en ceros se archiva, el ciclo por días, "Ya pagado antes de SIF" y ocultar las correcciones. Lo que no dijo cómo, se resolvió así:
+
+59. **Solo meses sin intereses (T-1).** Una compra con intereses o en parcialidades sigue como deuda aparte (Compra Financiada).
+60. **Cuándo toca cada mensualidad (T-1):** la primera, en el primer corte desde la fecha de la compra (ese día incluido); la última lleva la diferencia del redondeo.
+61. **Devolución parcial de una compra a meses (T-1):** abona a la tarjeta y las mensualidades siguen igual. Si se devuelve todo, se quitan.
+62. **Una ya empezada (T-1)** nunca es un gasto. Si lo que falta no estaba en el saldo, entra con un Ajuste; ese Ajuste no se corrige, se deshace y se registra otra vez.
+63. **Mínimo con mensualidades (T-1, PM-09):** la regla de Banco de México sobre lo que no está a meses, más las mensualidades del corte, sin pasar del saldo menos lo que aún no vence. Eso último es también el pago estimado para no generar intereses; no cambia la situación "Sin intereses", que pide el dato del banco.
+64. **Ciclo por días (T-2):** de 7 a 60 días, con 1 a 60 para pagar, desde la fecha de un corte conocido, pasado o futuro. Al cambiar el ciclo, los estados de cuenta ya creados no cambian y las mensualidades que faltan pasan a los cortes nuevos.
+65. **Archivar (T-3)** pide saldo 0, también sin saldo a favor. Al recuperarla queda Liquidada. Su nombre queda libre mientras está archivada.
+66. **Deuda liquidada al registrar (T-3):** no se ofrece. Sí una tarjeta en ceros, una deuda con saldo a favor y la del movimiento que se corrige.
+67. **Pagado antes de SIF (T-4):** si se deja vacío al crear, es lo recibido menos lo que se debe, si es mayor que 0. Las deudas que ya existían quedan en 0 y se pueden editar.
+68. **Qué es un error (T-5):** lo que se revirtió con un Ajuste o lo que tiene un movimiento correcto en su lugar. En un estado de cuenta Estimado cuenta en la fecha del error; uno Confirmado no cambia. Cuadrar con una fecha pasada usa la misma regla.
+
+Los pagos a futuro son los movimientos planeados de EP-10 HU-02 a HU-04 (Sprint 4).
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 

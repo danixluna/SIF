@@ -203,7 +203,7 @@ describe("EP-10 HU-12 · corregir", () => {
 });
 
 describe("EP-10 HU-08 · la lista muestra cada movimiento como quedó", () => {
-  it("oculta lo corregido y lo deshecho, descuenta los errores y deja ver las devoluciones", async () => {
+  it("CP-99: oculta lo corregido y lo deshecho, descuenta los errores y deja ver las devoluciones", async () => {
     const s = await nuevo();
     const lista = async (f: FiltroMovimientos = {}) => {
       const r = await s.como((db) => listarMovimientos(db, s.perfilId, { desde: "2027-01-02", ...f }));

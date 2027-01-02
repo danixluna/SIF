@@ -145,7 +145,7 @@ describe("EP-4 HU-03, HU-05 y HU-08 · pagos y cargos", () => {
 });
 
 describe("Cashback (0018)", () => {
-  it("baja lo que se debe sin contar como pago; un rendimiento no llega a una deuda", async () => {
+  it("CP-100: baja lo que se debe sin contar como pago; un rendimiento no llega a una deuda", async () => {
     const s = await nuevo();
     const id = await s.tarjeta({ saldoInicial: "100" });
     await s.alDia();
