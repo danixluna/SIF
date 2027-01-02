@@ -1,5 +1,5 @@
 /**
- * Traduce los rechazos de la base de datos (SQLSTATE propios, ver db/migrations/0006, 0009, 0013 y 0014) a mensajes
+ * Traduce los rechazos de la base de datos (SQLSTATE propios, ver db/migrations/0006, 0009, 0013, 0014 y 0015) a mensajes
  * para la persona, con el Id de la transacción a la que se enlaza cuando la base lo da.
  */
 const MENSAJES: Record<string, string> = {
@@ -22,6 +22,8 @@ const MENSAJES: Record<string, string> = {
   SIFR1: "Solo se revierte una transacción Confirmada.",
   SIFR2: "Una reversión no se revierte. Si fue un error, registra un movimiento igual al original.",
   SIFR3: "La reversión es mayor que lo que queda por revertir.",
+  SIFR4: "Una reversión devuelve el dinero por el mismo camino, en sentido contrario.",
+  SIFR5: "Lo que baja cada parte debe sumar lo devuelto, y ninguna puede quedar en negativo.",
   SIFT1: "Una transferencia entre monedas distintas necesita el monto que llegó y el tipo de cambio.",
   SIFT2: "El monto que llegó no corresponde al monto enviado y el tipo de cambio.",
   SIFT3: "Esa categoría no aplica a este tipo de movimiento.",

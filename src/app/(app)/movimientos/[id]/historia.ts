@@ -16,12 +16,12 @@ const CATALOGOS: Record<string, Record<string, string>> = { motivo: MOTIVOS, tip
 
 /** HU-09: cada renglón de la bitácora en palabras. Vacío si no dice nada que le sirva a la persona. */
 export function contarCambio(c: CambioBitacora, moneda: Moneda, categorias: Map<string, string>): string[] {
-  if (c.accion === "Alta") return ["Se registró."];
+  if (c.accion === "Alta" || c.accion === "Reversion") return ["Se registró."];
   const { antes, despues } = c;
   if (!antes || !despues) return [];
   if (c.entidad === "cuenta_por_cobrar") {
     if (!despues.estado || despues.estado === antes.estado) return [];
-    if (despues.estado !== "Condonada") return [`Lo que debe ${c.quien}: ${despues.estado === "Cobrada" ? "cobrado por completo" : "cobrado en parte"}.`];
+    if (despues.estado !== "Condonada") return [`Lo que debe ${c.quien}: ${despues.estado === "Cobrada" ? "ya no falta nada" : despues.estado === "Parcial" ? "cobrado en parte" : "pendiente otra vez"}.`];
     const monto = despues.monto_condonado;
     return [`Se dio por perdido lo que debía ${c.quien}${monto && !esCero(monto) ? `: ${formatearMonto(monto, moneda)}` : ""}.`];
   }

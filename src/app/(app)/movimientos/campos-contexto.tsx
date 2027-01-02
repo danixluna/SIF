@@ -2,7 +2,7 @@ import { Campo } from "@/components/campo";
 import { Seleccion } from "@/components/seleccion";
 import { DECISIONES, MOTIVOS, NECESIDADES, opciones, RESULTADOS } from "@/modules/transacciones/catalogos";
 
-interface Inicial {
+export interface ContextoInicial {
   motivo: string | null;
   motivoLibre: string | null;
   tipoDecision: string | null;
@@ -11,7 +11,7 @@ interface Inicial {
 }
 
 /** El porqué de un movimiento (HU-05). Todo es opcional. */
-export function CamposContexto({ inicial }: { inicial?: Inicial }) {
+export function CamposContexto({ inicial }: { inicial?: ContextoInicial }) {
   const lista = (id: string, etiqueta: string, catalogo: Record<string, string>, valor?: string | null) => (
     <Seleccion id={id} etiqueta={etiqueta} opciones={opciones(catalogo)} vacia="Sin indicar" defaultValue={valor ?? ""} />
   );

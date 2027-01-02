@@ -6,13 +6,14 @@ import { Formulario } from "@/components/formulario";
 import { Seleccion } from "@/components/seleccion";
 import { SelectorContraparte } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
+import type { Accion } from "@/lib/formularios";
 import { esNegativo, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 import { COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
 import type { OpcionesMovimiento } from "@/modules/transacciones/consultas";
 import { registrar } from "../acciones";
-import { CamposContexto } from "../campos-contexto";
+import { CamposContexto, type ContextoInicial } from "../campos-contexto";
 
 type Datos = OpcionesMovimiento;
 type Producto = Datos["productos"][number];
@@ -31,24 +32,51 @@ function montoONada(texto: string): string | null {
   }
 }
 
+/** Con lo que abre el formulario al corregir (HU-12). */
+export interface MovimientoInicial extends ContextoInicial {
+  cuenta: string;
+  destino: string;
+  sentido: string;
+  monto: string;
+  montoDestino: string;
+  categoria: string | null;
+  tarjeta: string;
+  deQuien: string | null;
+  contraparte: string | null;
+  notas: string;
+  porCobrar: { de: string; contraparte: string; monto: string; fecha: string; notas: string }[];
+}
+
 interface Propiedades {
+  inicial?: MovimientoInicial;
   datos: Datos;
   tiposContraparte: [string, string][];
   hoy: string;
 }
 
-/** El tipo, la cuenta y la fecha se conservan después de guardar, para capturar varios seguidos. */
-export function FormularioMovimiento({ tipoInicial, cuentaInicial, ...resto }: Propiedades & { tipoInicial: Tipo; cuentaInicial: string }) {
+/**
+ * El tipo, la cuenta y la fecha se conservan después de guardar, para capturar varios seguidos.
+ * Con `inicial`, corrige un movimiento: un ajuste solo por otro ajuste, y los demás tipos entre sí (CP-87).
+ */
+export function FormularioMovimiento({
+  tipoInicial,
+  cuentaInicial,
+  fechaInicial,
+  accion = registrar,
+  ...resto
+}: Propiedades & { tipoInicial: Tipo; cuentaInicial: string; fechaInicial?: string; accion?: Accion }) {
+  const corrige = resto.inicial !== undefined;
+  const tipos = opciones(TIPOS).filter(([t]) => !corrige || (t === "Ajuste") === (tipoInicial === "Ajuste"));
   const [tipo, setTipo] = useState(tipoInicial);
   const [cuenta, setCuenta] = useState(cuentaInicial);
-  const [fecha, setFecha] = useState(resto.hoy);
+  const [fecha, setFecha] = useState(fechaInicial ?? resto.hoy);
   const [guardados, setGuardados] = useState(0);
   return (
-    <Formulario accion={registrar} boton={`Registrar ${TIPOS[tipo].toLowerCase()}`} alGuardar={() => setGuardados((n) => n + 1)}>
+    <Formulario accion={accion} boton={corrige ? "Guardar corrección" : `Registrar ${TIPOS[tipo].toLowerCase()}`} alGuardar={() => setGuardados((n) => n + 1)}>
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Qué fue</legend>
         <div className="flex flex-wrap gap-1.5">
-          {opciones(TIPOS).map(([valor, etiqueta]) => (
+          {tipos.map(([valor, etiqueta]) => (
             <label
               key={valor}
               className={cn("cursor-pointer rounded-full border px-3 py-1 text-sm hover:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", tipo === valor && "border-primary bg-accent font-medium")}
@@ -65,6 +93,7 @@ export function FormularioMovimiento({ tipoInicial, cuentaInicial, ...resto }: P
 }
 
 function Campos({
+  inicial,
   datos,
   tiposContraparte,
   hoy,
@@ -74,18 +103,19 @@ function Campos({
   fecha,
   setFecha,
 }: Propiedades & { tipo: Tipo; cuenta: string; setCuenta: (v: string) => void; fecha: string; setFecha: (v: string) => void }) {
-  const [destino, setDestino] = useState("");
-  const [categoria, setCategoria] = useState<string | null>(null);
-  const [tarjeta, setTarjeta] = useState("");
-  const [deQuien, setDeQuien] = useState<string | null>(null);
-  const [monto, setMonto] = useState("");
+  const [destino, setDestino] = useState(inicial?.destino ?? "");
+  const [categoria, setCategoria] = useState(inicial?.categoria ?? null);
+  const [tarjeta, setTarjeta] = useState(inicial?.tarjeta ?? "");
+  const [deQuien, setDeQuien] = useState(inicial?.deQuien ?? null);
+  const [monto, setMonto] = useState(inicial?.monto ?? "");
 
   const { productos, miembros } = datos;
   const origen = productos.find((p) => p.id === cuenta);
   const llega = productos.find((p) => p.id === destino);
   const categorias = datos.categorias.filter((c) => c.aplica.includes(tipo));
   const propuesta = tipo === "Transferencia" && llega ? categorias.find((c) => c.clave === (AL_LLEGAR_A[llega.tipo] ?? "otro") && !c.nombre.includes(" › "))?.id : undefined;
-  const idCategoria = categoria ?? propuesta ?? "";
+  // Al cambiar de tipo, la categoría que tenía puede ya no aplicar.
+  const idCategoria = (categorias.some((c) => c.id === categoria) ? categoria : propuesta) ?? "";
 
   const conTarjeta = tipo === "Gasto" || (tipo === "Ingreso" && TARJETA_EN_INGRESO.includes(categorias.find((c) => c.id === idCategoria)?.clave ?? ""));
   const tarjetas = datos.tarjetas.filter((t) => !cuenta || t.productoId === cuenta);
@@ -95,7 +125,7 @@ function Campos({
   const dueno = deQuien ?? porOmision;
   const regla = datos.reglas.filter((r) => r.desde <= fecha).reduce<Datos["reglas"][number] | undefined>((a, r) => (!a || r.desde > a.desde ? r : a), undefined);
 
-  const yaContado = [origen, llega].find((p) => p?.ultimoAjuste && fecha < p.ultimoAjuste);
+  const yaContado = [origen, llega].find((p) => p?.ultimoAjuste && fecha < p.ultimoAjuste && p.id !== inicial?.cuenta && p.id !== inicial?.destino);
   const lista = (ps: Producto[]) => ps.map((p): [string, string] => [p.id, nombre(p)]);
   const moneda = origen?.moneda ?? "MXN";
   const entreMonedas = tipo === "Transferencia" && origen && llega && origen.moneda !== llega.moneda;
@@ -127,11 +157,12 @@ function Campos({
               ["baja", "Baja"],
               ["sube", "Sube"],
             ]}
+            defaultValue={inicial?.sentido}
           />
         )}
         <Campo id="monto" etiqueta={`${entreMonedas ? "Cuánto salió" : "Monto"} (${moneda})`} inputMode="decimal" autoComplete="off" value={monto} onChange={(e) => setMonto(e.target.value)} required />
         {entreMonedas && (
-          <Campo id="monto_destino" etiqueta={`Cuánto llegó (${llega.moneda})`} ayuda="El tipo de cambio se calcula con los dos montos." inputMode="decimal" autoComplete="off" required />
+          <Campo id="monto_destino" etiqueta={`Cuánto llegó (${llega.moneda})`} ayuda="El tipo de cambio se calcula con los dos montos." inputMode="decimal" autoComplete="off" defaultValue={inicial?.montoDestino} required />
         )}
         <Campo id="fecha" etiqueta="Cuándo" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
         {tipo !== "Ajuste" && (
@@ -140,11 +171,11 @@ function Campos({
       </div>
       {yaContado && (
         <p className="rounded-md border border-primary/30 bg-accent/50 px-3 py-2 text-sm">
-          El saldo de {yaContado.nombre} se capturó o se cuadró el {fechaLarga(yaContado.ultimoAjuste!)}. Si ese saldo ya incluía este movimiento, no lo registres: se contaría dos veces.
+          El saldo de {yaContado.nombre} se capturó o se cuadró el {fechaLarga(yaContado.ultimoAjuste!)}. Si ese saldo ya incluía este movimiento, {inicial ? "aquí se contaría dos veces: después cuadra esa cuenta." : "no lo registres: se contaría dos veces."}
         </p>
       )}
       {tipo === "Ajuste" ? (
-        <Campo id="notas" etiqueta="Nota" ayuda="Por qué hacía falta. Un ajuste corrige el saldo y no cuenta como ingreso ni como gasto." maxLength={1000} required />
+        <Campo id="notas" etiqueta="Nota" ayuda="Por qué hacía falta. Un ajuste corrige el saldo y no cuenta como ingreso ni como gasto." maxLength={1000} defaultValue={inicial?.notas} required />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -153,6 +184,7 @@ function Campos({
               etiqueta={{ Gasto: "A quién le pagaste (opcional)", Ingreso: "Quién te pagó (opcional)", Transferencia: "Contraparte (opcional)" }[tipo]}
               contrapartes={datos.contrapartes}
               tipos={tiposContraparte}
+              inicial={inicial?.contraparte}
             />
             {conTarjeta && tarjetas.length > 0 && (
               <Seleccion
@@ -190,12 +222,12 @@ function Campos({
             ) : (
               <input type="hidden" name="de_quien" value={dueno} />
             ))}
-          {tipo === "Gasto" && <PorCobrar contrapartes={datos.contrapartes} tipos={tiposContraparte} monto={monto} moneda={moneda} />}
-          <Campo id="notas" etiqueta="Notas (opcional)" maxLength={1000} />
+          {tipo === "Gasto" && <PorCobrar contrapartes={datos.contrapartes} tipos={tiposContraparte} monto={monto} moneda={moneda} iniciales={inicial?.porCobrar} />}
+          <Campo id="notas" etiqueta="Notas (opcional)" maxLength={1000} defaultValue={inicial?.notas} />
           <details className="group">
             <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Más contexto (opcional)</summary>
             <div className="pt-4">
-              <CamposContexto />
+              <CamposContexto inicial={inicial} />
             </div>
           </details>
         </>
@@ -205,8 +237,20 @@ function Campos({
 }
 
 /** EP-12 HU-03: lo que pagaste por alguien que no es del hogar. No cuenta como gasto tuyo. */
-function PorCobrar({ contrapartes, tipos, monto, moneda }: { contrapartes: Datos["contrapartes"]; tipos: [string, string][]; monto: string; moneda: Moneda }) {
-  const [lineas, setLineas] = useState<{ n: number; monto: string }[]>([]);
+function PorCobrar({
+  contrapartes,
+  tipos,
+  monto,
+  moneda,
+  iniciales = [],
+}: {
+  contrapartes: Datos["contrapartes"];
+  tipos: [string, string][];
+  monto: string;
+  moneda: Moneda;
+  iniciales?: MovimientoInicial["porCobrar"];
+}) {
+  const [lineas, setLineas] = useState<{ n: number; monto: string; inicial?: MovimientoInicial["porCobrar"][number] }[]>(() => iniciales.map((x, i) => ({ n: i + 1, monto: x.monto, inicial: x })));
   const agregar = () => setLineas([...lineas, { n: (lineas.at(-1)?.n ?? 0) + 1, monto: "" }]);
   const total = montoONada(monto);
   const partes = lineas.map((l) => montoONada(l.monto));
@@ -215,21 +259,22 @@ function PorCobrar({ contrapartes, tipos, monto, moneda }: { contrapartes: Datos
     <fieldset className="grid gap-3 rounded-lg border p-4">
       <legend className="px-1 text-sm font-medium">¿Alguien te debe una parte?</legend>
       {lineas.length === 0 && <p className="text-sm text-muted-foreground">Si pagaste por alguien que no es de tu hogar, anota cuánto te debe. Esa parte no cuenta como gasto tuyo.</p>}
-      {lineas.map(({ n, monto: suyo }, i) => (
+      {lineas.map(({ n, monto: suyo, inicial }, i) => (
         <div key={n} role="group" aria-label={`Te deben, renglón ${i + 1}`} className="grid gap-4 border-b pb-4 sm:grid-cols-2">
           <input type="hidden" name="cxc" value={n} />
-          <SelectorContraparte prefijo={`cxc${n}`} etiqueta="Quién te debe" contrapartes={contrapartes} tipos={tipos} />
+          {inicial && <input type="hidden" name={`cxc${n}_de`} value={inicial.de} />}
+          <SelectorContraparte prefijo={`cxc${n}`} etiqueta="Quién te debe" contrapartes={contrapartes} tipos={tipos} inicial={inicial?.contraparte} />
           <Campo
             id={`cxc${n}_monto`}
             etiqueta={`Cuánto te debe (${moneda})`}
             inputMode="decimal"
             autoComplete="off"
             value={suyo}
-            onChange={(e) => setLineas(lineas.map((l) => (l.n === n ? { n, monto: e.target.value } : l)))}
+            onChange={(e) => setLineas(lineas.map((l) => (l.n === n ? { ...l, monto: e.target.value } : l)))}
             required
           />
-          <Campo id={`cxc${n}_fecha`} etiqueta="Cuándo te paga (opcional)" type="date" />
-          <Campo id={`cxc${n}_notas`} etiqueta="Nota (opcional)" maxLength={500} />
+          <Campo id={`cxc${n}_fecha`} etiqueta="Cuándo te paga (opcional)" type="date" defaultValue={inicial?.fecha} />
+          <Campo id={`cxc${n}_notas`} etiqueta="Nota (opcional)" maxLength={500} defaultValue={inicial?.notas} />
           <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => setLineas(lineas.filter((l) => l.n !== n))}>
             Quitar
           </Button>

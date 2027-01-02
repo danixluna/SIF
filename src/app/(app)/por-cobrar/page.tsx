@@ -7,11 +7,11 @@ import { Cifras, Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Seleccion } from "@/components/seleccion";
 import { Badge } from "@/components/ui/badge";
-import { esCero, formatearMonto } from "@/lib/dinero";
+import { esCero, formatearMonto, paraCampo } from "@/lib/dinero";
 import { fechaCorta, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
-import { ESTADOS_POR_COBRAR, listarPorCobrar, type PorCobrar } from "@/modules/reparto/porCobrar";
+import { listarPorCobrar, nombreEstado, type PorCobrar } from "@/modules/reparto/porCobrar";
 import { opcionesProducto, type OpcionProducto } from "@/modules/transacciones/consultas";
 import { cobrar, darPorPerdida } from "./acciones";
 
@@ -23,7 +23,7 @@ function Cuenta({ x, productos, fecha }: { x: PorCobrar; productos: OpcionProduc
   const pendiente = !esCero(x.pendiente);
   const devolver = !esCero(x.aDevolver);
   const dinero = (valor: string) => formatearMonto(valor, x.moneda);
-  const avance = [!esCero(x.cobrado) && `cobrado ${dinero(x.cobrado)}`, !esCero(x.reducido) && `bajó ${dinero(x.reducido)} por una devolución`, !esCero(x.condonado) && `perdido ${dinero(x.condonado)}`].filter(Boolean).join(", ");
+  const avance = [!esCero(x.cobrado) && `cobrado ${dinero(x.cobrado)}`, !esCero(x.reducido) && `bajó ${dinero(x.reducido)} por una devolución o corrección`, !esCero(x.condonado) && `perdido ${dinero(x.condonado)}`].filter(Boolean).join(", ");
   return (
     <li>
       <FilaEditable
@@ -31,7 +31,7 @@ function Cuenta({ x, productos, fecha }: { x: PorCobrar; productos: OpcionProduc
         resumen={
           <>
             <span className="min-w-0 font-medium break-words">{x.quien}</span>
-            {x.estado !== "Pendiente" && <Badge variant="outline">{ESTADOS_POR_COBRAR[x.estado]}</Badge>}
+            {x.estado !== "Pendiente" && <Badge variant="outline">{nombreEstado(x)}</Badge>}
             {x.vencida && <Badge variant="destructive">Vencida</Badge>}
             <span className="font-medium">
               {devolver ? <>Le debes {dinero(x.aDevolver)}</> : <Monto valor={pendiente ? x.pendiente : x.monto} moneda={x.moneda} />}
@@ -47,13 +47,13 @@ function Cuenta({ x, productos, fecha }: { x: PorCobrar; productos: OpcionProduc
           {avance && `; ${avance}`}. El dinero es de {x.acreedores.join(" y ")}, de donde salió el pago. <Enlace href={`/movimientos/${x.gastoId}`}>Ver el gasto</Enlace>
         </p>
         {x.notas && <p className="text-sm whitespace-pre-line text-muted-foreground">{x.notas}</p>}
-        {devolver && <p className="text-sm">Te pagó de más, porque después hubo una devolución. Le toca recibir {dinero(x.aDevolver)}.</p>}
+        {devolver && <p className="text-sm">Te pagó de más, porque después hubo una devolución. Le toca recibir {dinero(x.aDevolver)}. Cuando se los des, abre su cobro desde el gasto y elige “Deshacer o devolver”.</p>}
         {pendiente && (
           <>
             {productos.length > 0 ? (
               <Formulario key={x.pendiente} accion={cobrar.bind(null, x.id)} boton="Registrar cobro">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Campo id={`monto-${x.id}`} name="monto" etiqueta={`Cuánto te pagó (${x.moneda})`} inputMode="decimal" autoComplete="off" defaultValue={x.pendiente.replace(/(\.\d\d)00$/, "$1")} required />
+                  <Campo id={`monto-${x.id}`} name="monto" etiqueta={`Cuánto te pagó (${x.moneda})`} inputMode="decimal" autoComplete="off" defaultValue={paraCampo(x.pendiente)} required />
                   <Seleccion id={`cuenta-${x.id}`} name="cuenta" etiqueta="A dónde llegó" opciones={productos.map((p) => [p.id, p.nombre])} vacia={productos.length > 1 ? "Elige una" : undefined} required />
                   <Campo id={`fecha-${x.id}`} name="fecha" etiqueta="Cuándo" type="date" defaultValue={fecha} max={fecha} required />
                   <Campo id={`notas-${x.id}`} name="notas" etiqueta="Notas (opcional)" maxLength={1000} />
@@ -62,17 +62,19 @@ function Cuenta({ x, productos, fecha }: { x: PorCobrar; productos: OpcionProduc
             ) : (
               <p className="text-sm">Para cobrarlo necesitas una cuenta activa en {x.moneda === "USD" ? "dólares" : "pesos"}.</p>
             )}
-            <details>
-              <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Ya no me lo van a pagar</summary>
-              <div className="grid gap-3 pt-3">
-                <p className="text-sm text-muted-foreground">
-                  Los {dinero(x.pendiente)} que faltan pasan a contar como gasto de {x.acreedores.join(" y ")}. Tus saldos no cambian. No se puede deshacer.
-                </p>
-                <Formulario accion={darPorPerdida.bind(null, x.id)} boton="Dar por perdido" variante="destructive">
-                  <Campo id={`nota-${x.id}`} name="nota" etiqueta="Por qué" maxLength={500} required />
-                </Formulario>
-              </div>
-            </details>
+            {x.estado !== "Condonada" && (
+              <details>
+                <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Ya no me lo van a pagar</summary>
+                <div className="grid gap-3 pt-3">
+                  <p className="text-sm text-muted-foreground">
+                    Los {dinero(x.pendiente)} que faltan pasan a contar como gasto de {x.acreedores.join(" y ")}. Tus saldos no cambian. No se puede deshacer.
+                  </p>
+                  <Formulario accion={darPorPerdida.bind(null, x.id)} boton="Dar por perdido" variante="destructive">
+                    <Campo id={`nota-${x.id}`} name="nota" etiqueta="Por qué" maxLength={500} required />
+                  </Formulario>
+                </div>
+              </details>
+            )}
           </>
         )}
       </FilaEditable>

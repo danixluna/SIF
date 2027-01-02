@@ -13,9 +13,9 @@ const A_LA_VISTA = 6;
  * EP-2 HU-06: buscar una contraparte o agregarla ahí mismo. Envía `<prefijo>_id`, o `<prefijo>_nombre` y `<prefijo>_tipo`
  * (leerContraparte); la nueva se crea al guardar lo demás.
  */
-export function SelectorContraparte({ prefijo, etiqueta, ayuda, contrapartes, tipos }: { prefijo: string; etiqueta: string; ayuda?: string; contrapartes: OpcionContraparte[]; tipos: [string, string][] }) {
+export function SelectorContraparte({ prefijo, etiqueta, ayuda, contrapartes, tipos, inicial }: { prefijo: string; etiqueta: string; ayuda?: string; contrapartes: OpcionContraparte[]; tipos: [string, string][]; /** Id de la que ya estaba elegida. */ inicial?: string | null }) {
   const [texto, setTexto] = useState("");
-  const [elegida, setElegida] = useState<{ id?: string; nombre: string; activa: boolean } | null>(null);
+  const [elegida, setElegida] = useState<{ id?: string; nombre: string; activa: boolean } | null>(contrapartes.find((c) => c.id === inicial) ?? null);
   const buscado = normalizar(texto);
   const coincidencias = buscado ? contrapartes.filter((c) => normalizar(c.nombre).includes(buscado) || (c.alias && normalizar(c.alias).includes(buscado))) : [];
   const exacta = coincidencias.find((c) => normalizar(c.nombre) === buscado);
