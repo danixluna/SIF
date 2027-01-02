@@ -7,21 +7,26 @@ import { Formulario } from "@/components/formulario";
 import { Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Seleccion } from "@/components/seleccion";
+import { SelectorEtiquetas } from "@/components/selector-etiquetas";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { esCero, esNegativo, formatearMonto, sinSigno } from "@/lib/dinero";
-import { fechaCorta, fechaHora, fechaLarga } from "@/lib/fechas";
+import { fechaCorta, fechaHora, fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { nombreEstado } from "@/modules/reparto/porCobrar";
 import { describirReparto } from "@/modules/reparto/reglas";
-import { aceptaCategoria, TIPOS } from "@/modules/transacciones/catalogos";
+import { aceptaCategoria, ESTADOS, TIPOS } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, nombreTarjeta, opcionesCategoria } from "@/modules/transacciones/consultas";
 import { avisoDisponible } from "@/modules/transacciones/movimientos";
-import { clasificar } from "../acciones";
+import { opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
+import { opcionesServicio } from "@/modules/servicios/vinculo";
+import { anular, borrar, clasificar } from "../acciones";
 import { CamposContexto } from "../campos-contexto";
 import { Importe, llegada, marcaCorreccion, tituloMovimiento } from "../importe";
+import { Adjuntos } from "./adjuntos";
 import { contarCambio } from "./historia";
+import { ServicioDelGasto } from "./servicio";
 
 export const metadata = { title: "Movimiento" };
 
@@ -30,6 +35,7 @@ const LISTO: Record<string, string> = {
   nuevo: "Listo. Este es el movimiento correcto; el anterior quedó deshecho.",
   monto: "Listo. Se deshizo la diferencia y el movimiento quedó con el monto correcto.",
   datos: "Listo. Se guardaron los cambios.",
+  confirmado: "Listo. Se confirmó y los saldos ya cambiaron.",
   deshecho: "Listo. Se deshizo y los saldos ya cambiaron.",
 };
 
@@ -40,15 +46,16 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
   const mensaje = listo && Object.hasOwn(LISTO, listo) ? LISTO[listo] : undefined;
   const datos = await conPerfil(async (db, p) => {
     const m = await detalleMovimiento(db, p.id, id);
-    return m && { m, categorias: await opcionesCategoria(db, p.id), aviso: mensaje && m.fila.productoOrigenId ? await avisoDisponible(db, p.id, m.fila.productoOrigenId) : undefined };
+    return m && { m, servicios: m.cambiaServicio ? await opcionesServicio(db, p.id, hoy()) : [], usadas: (await opcionesEtiqueta(db, p.id)).map((e) => e.nombre), categorias: await opcionesCategoria(db, p.id), aviso: mensaje && m.fila.productoOrigenId ? await avisoDisponible(db, p.id, m.fila.productoOrigenId) : undefined };
   });
   if (!datos) notFound();
-  const { m, categorias, aviso } = datos;
+  const { m, categorias, servicios, usadas, aviso } = datos;
   const { fila } = m;
   const quienes = m.titulares.map((t) => (m.titulares.length === 1 ? t.nombre : `${t.nombre} ${t.porcentaje} %`)).join(", ");
   const renglones = (
     [
-      ["Fecha", fechaLarga(m.fecha)],
+      [m.estado === "Confirmada" ? "Fecha" : "Se esperaba para el", fechaLarga(m.fecha)],
+      ["Lo que se esperaba", m.estado === "Confirmada" && fila.fuePlaneada && `${formatearMonto(fila.montoEsperado!, m.moneda)} el ${fechaLarga(fila.fechaEsperada!)}`],
       [m.tipo === "Ajuste" ? "Cuenta" : "Salió de", m.origen],
       [m.tipo === "Ajuste" ? "Cuenta" : "Llegó a", m.destino],
       ["Llegaron", llegada(m)],
@@ -65,6 +72,15 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
               ? `${m.aMeses.meses} mensualidades, ya sin efecto.`
               : `${m.aMeses.cobradas} de ${m.aMeses.meses} mensualidades cobradas${m.aMeses.proximoCorte ? `. ${formatearMonto(m.aMeses.proximoMonto!, m.moneda)} en el corte del ${fechaCorta(m.aMeses.proximoCorte)}` : ""}.`}{" "}
             <Enlace href={`/deudas/${m.aMeses.deudaId}#meses`}>Ver en {m.aMeses.tarjeta}</Enlace>
+          </>
+        ),
+      ],
+      [
+        "Servicio",
+        m.servicio && (
+          <>
+            <Enlace href={`/servicios/${m.servicio.id}`}>{m.servicio.nombre}</Enlace>
+            {fila.fechaOcurrencia ? `, pago del ${fechaCorta(fila.fechaOcurrencia)}` : ", cargo extra"}
           </>
         ),
       ],
@@ -90,10 +106,36 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="min-w-0 text-2xl font-semibold break-words">{tituloMovimiento(m)}</h1>
           <Badge variant="secondary">{m.esCobro ? "Cobro" : TIPOS[m.tipo]}</Badge>
+          {m.estado !== "Confirmada" && <Badge variant="outline">{ESTADOS[m.estado]}</Badge>}
           {marca && <Badge variant="outline">{marca}</Badge>}
           <Importe movimiento={m} className="ml-auto text-2xl font-semibold" />
         </div>
       </div>
+      {m.estado === "Planeada" && (
+        <>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href={`/movimientos/${id}/confirmar`}>Ya pasó</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`/movimientos/${id}/cambiar`}>Cambiar</Link>
+            </Button>
+          </div>
+          <details className="group">
+            <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Ya no va a pasar</summary>
+            <div className="grid gap-4 pt-4 sm:grid-cols-2">
+              <div className="grid content-start gap-2">
+                <p className="text-sm text-muted-foreground">Anúlalo para que quede como registro de lo que habías planeado.</p>
+                <Formulario accion={anular.bind(null, id)} boton="Anular" variante="outline" />
+              </div>
+              <div className="grid content-start gap-2">
+                <p className="text-sm text-muted-foreground">Bórralo si lo anotaste por error. No queda en tu lista.</p>
+                <Formulario accion={borrar.bind(null, id)} boton="Borrar" variante="outline" />
+              </div>
+            </div>
+          </details>
+        </>
+      )}
       {(corregible || reversible) && (
         <div className="flex flex-wrap gap-3">
           {corregible && (
@@ -193,7 +235,7 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
         </Seccion>
       )}
       <Seccion titulo="Clasificación y notas">
-        <Formulario accion={clasificar.bind(null, id)} boton="Guardar cambios" variante="outline">
+        {m.estado !== "Anulada" && <Formulario accion={clasificar.bind(null, id)} boton="Guardar cambios" variante="outline">
           {m.tipo !== "Ajuste" && !m.esCobro && (
             <Seleccion
               id="categoria"
@@ -202,10 +244,20 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
               defaultValue={fila.categoriaId ?? undefined}
             />
           )}
-          {m.tipo !== "Ajuste" && <CamposContexto inicial={fila} />}
+          {(servicios.length > 0 || (m.servicio && m.cambiaServicio)) && (
+            <ServicioDelGasto
+              servicios={m.servicio && !servicios.some((s) => s.id === m.servicio!.id) ? [...servicios, { ...m.servicio, proximos: [] }] : servicios}
+              actual={m.servicio && { servicioId: m.servicio.id, ocurrencia: fila.fechaOcurrencia ?? "" }}
+            />
+          )}
+          {m.tipo !== "Ajuste" && <CamposContexto inicial={fila} heredada={m.servicio && fila.necesidadPercibida} />}
           <Campo id="notas" etiqueta="Notas" maxLength={1000} defaultValue={fila.notas ?? ""} required={m.tipo === "Ajuste"} />
-        </Formulario>
-        <p className="text-sm text-muted-foreground">{corregible ? "Si lo que está mal es el monto, la fecha o la cuenta, usa Corregir, arriba." : "El monto, la fecha y las cuentas ya no se cambian."}</p>
+          <SelectorEtiquetas key={m.etiquetas.join()} existentes={usadas} inicial={m.etiquetas} />
+        </Formulario>}
+        <p className="text-sm text-muted-foreground">{m.estado === "Planeada" ? "El monto, la fecha y la cuenta se cambian en Cambiar, arriba." : m.estado === "Anulada" ? "Está anulado y ya no cambia." : corregible ? "Si lo que está mal es el monto, la fecha o la cuenta, usa Corregir, arriba." : "El monto, la fecha y las cuentas ya no se cambian."}</p>
+      </Seccion>
+      <Seccion titulo="Archivos">
+        <Adjuntos id={id} archivos={m.adjuntos} />
       </Seccion>
       <Seccion titulo="Historia">
         <ol className="grid gap-2 text-sm">

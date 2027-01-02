@@ -22,6 +22,13 @@ export function exigirFechaPasada(fecha: string, hoyEs: string): string {
   return fecha;
 }
 
+/** Fecha de algo que se espera: válida y no anterior a hoy. */
+export function exigirFechaFutura(fecha: string, hoyEs: string): string {
+  if (!esFecha(fecha)) throw new ErrorSif("La fecha no es válida.");
+  if (fecha < hoyEs) throw new ErrorSif("Esa fecha ya pasó. Si el movimiento ya ocurrió, regístralo como algo que ya pasó.");
+  return fecha;
+}
+
 /** "10 de marzo de 2027". */
 export function fechaLarga(fecha: string): string {
   return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", dateStyle: "long" }).format(new Date(`${fecha}T00:00:00Z`));

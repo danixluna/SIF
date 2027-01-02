@@ -82,6 +82,8 @@ export function FormularioDeuda({
   const [ciclo, setCiclo] = useState(inicial?.cicloDias ? "dias" : "mes");
   const [cada, setCada] = useState(inicial?.cicloDias ?? "");
   const [referencia, setReferencia] = useState(inicial?.corteReferencia ?? "");
+  const [limite, setLimite] = useState(inicial?.diaLimite ?? "");
+  const [plazo, setPlazo] = useState(inicial?.diasParaPagar ?? "");
   const [fecha, setFecha] = useState(hoy);
   const [genera, setGenera] = useState(inicial?.generaIntereses ?? false);
   const [saldo, setSaldo] = useState(inicial?.saldo ?? "");
@@ -94,6 +96,8 @@ export function FormularioDeuda({
 
   const esTarjeta = tipo === "TarjetaCredito";
   const fechaCorte = !esTarjeta ? null : ciclo === "dias" ? ultimoCorteCada(hoy, cada, referencia) : ultimoCorte(hoy, corte);
+  const tenia = inicial && (inicial.cicloDias ? [inicial.cicloDias, inicial.corteReferencia, inicial.diasParaPagar] : [inicial.diaCorte, inicial.diaLimite]);
+  const cambiaronFechas = esTarjeta && tenia !== undefined && tenia[0] !== "" && (ciclo === "dias" ? [cada, referencia, plazo] : [corte, limite]).join() !== tenia.join();
   const sugerir = () =>
     calcular(async () => {
       const r = await calcularPago({ saldo, tasa: genera ? tasa : "", periodicidad, cantidadPagos: cantidad });
@@ -124,18 +128,29 @@ export function FormularioDeuda({
             <>
               <Campo id="ciclo_dias" etiqueta="Cada cuántos días" ayuda="Por ejemplo, 28 o 14." inputMode="numeric" autoComplete="off" value={cada} onChange={(e) => setCada(e.target.value)} required />
               <Campo id="corte_referencia" etiqueta="Fecha de uno de sus cortes" ayuda="El último, por ejemplo. Los demás se cuentan desde ahí." type="date" value={referencia} onChange={(e) => setReferencia(e.target.value)} required />
-              <Campo id="dias_para_pagar" etiqueta="Días para pagar después del corte" ayuda="Por ejemplo, 15 o 20." inputMode="numeric" autoComplete="off" defaultValue={inicial?.diasParaPagar} required />
+              <Campo id="dias_para_pagar" etiqueta="Días para pagar después del corte" ayuda="Por ejemplo, 15 o 20." inputMode="numeric" autoComplete="off" value={plazo} onChange={(e) => setPlazo(e.target.value)} required />
             </>
           ) : (
             <>
               <Campo id="dia_corte" etiqueta="Día de corte" inputMode="numeric" autoComplete="off" placeholder="1 a 31" value={corte} onChange={(e) => setCorte(e.target.value)} required />
-              <Campo id="dia_limite" etiqueta="Día límite de pago" inputMode="numeric" autoComplete="off" placeholder="1 a 31" defaultValue={inicial?.diaLimite} required />
+              <Campo id="dia_limite" etiqueta="Día límite de pago" inputMode="numeric" autoComplete="off" placeholder="1 a 31" value={limite} onChange={(e) => setLimite(e.target.value)} required />
             </>
           )}
           <Campo id="limite_credito" etiqueta="Límite de crédito" inputMode="decimal" autoComplete="off" defaultValue={inicial?.limiteCredito} />
         </div>
       )}
-      {inicial && esTarjeta && <p className="text-sm text-muted-foreground">Si cambias el corte, la fecha de pago o el límite de crédito, cuenta desde el siguiente estado de cuenta.</p>}
+      {cambiaronFechas && (
+        <Seleccion
+          id="cortes"
+          etiqueta="Por qué cambian las fechas"
+          ayuda="Lo que copiaste de tu banco se conserva."
+          opciones={[
+            ["mal", "Estaban mal: recalcular los estados de cuenta"],
+            ["banco", "Las cambió el banco: valen desde el siguiente corte"],
+          ]}
+        />
+      )}
+      {inicial && esTarjeta && <p className="text-sm text-muted-foreground">Si cambias el límite de crédito, cuenta desde el siguiente estado de cuenta.</p>}
       {tipo === "MSI" && !inicial && (
         <p className="rounded-md border border-primary/30 bg-accent/50 px-3 py-2 text-sm">Si la compra se hizo con una tarjeta de crédito, no la registres aquí: ábrela en Deudas y agrégala en “Compras a meses”, para que cuente en su límite.</p>
       )}

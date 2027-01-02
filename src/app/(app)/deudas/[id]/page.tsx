@@ -28,23 +28,16 @@ export const metadata = { title: "Deuda" };
 
 const A_LA_VISTA = 10;
 
-/** EP-4 HU-10: si lo del banco no coincide con SIF, o si algo cambió después de confirmar. */
+/** EP-4 HU-10: si el saldo del banco no coincide con el de SIF, que se recalcula si algo cambia (U-2). */
 function Diferencia({ e, moneda }: { e: EstadoCuenta; moneda: Moneda }) {
-  if (e.estado !== "Confirmado") return null;
-  const contra = e.saldoBanco ?? e.saldo;
-  const diferencia = restarMontos(contra, [e.saldoHoy]);
+  if (e.estado !== "Confirmado" || !e.saldoBanco) return null;
+  const diferencia = restarMontos(e.saldoBanco, [e.saldo]);
   if (esCero(diferencia)) return null;
   const cuanto = formatearMonto(sinSigno(diferencia), moneda);
   return (
     <p className="rounded-md border border-primary/30 bg-accent/50 px-3 py-2 text-sm">
-      {e.saldoBanco ? (
-        <>
-          El banco dice {cuanto} {esNegativo(diferencia) ? "menos" : "más"} que SIF en ese corte. Busca si falta registrar algo o{" "}
-          <Enlace href={`/deudas/${e.deudaId}?cuadrar=${e.corte}&saldo=${paraCampo(e.saldoBanco)}#cuadrar`}>cuadra la deuda con ese saldo</Enlace>.
-        </>
-      ) : (
-        `Después de confirmarlo cambiaron movimientos de ese periodo: hoy el saldo al corte sería de ${formatearMonto(e.saldoHoy, moneda)}. Lo que confirmaste no cambió.`
-      )}
+      El banco dice {cuanto} {esNegativo(diferencia) ? "menos" : "más"} que SIF en ese corte. Busca si falta registrar algo o{" "}
+      <Enlace href={`/deudas/${e.deudaId}?cuadrar=${e.corte}&saldo=${paraCampo(e.saldoBanco)}#cuadrar`}>cuadra la deuda con ese saldo</Enlace>.
     </p>
   );
 }

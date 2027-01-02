@@ -8,6 +8,7 @@ const SECCIONES = [
   { ruta: "/movimientos", nombre: "Movimientos" },
   { ruta: "/cuentas", nombre: "Cuentas", tambien: "/inversiones" },
   { ruta: "/deudas", nombre: "Deudas" },
+  { ruta: "/servicios", nombre: "Servicios" },
   { ruta: "/por-cobrar", nombre: "Por cobrar" },
   { ruta: "/tarjetas", nombre: "Tarjetas" },
   { ruta: "/contrapartes", nombre: "Contrapartes" },

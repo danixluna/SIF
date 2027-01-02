@@ -51,6 +51,8 @@ const CASOS: Caso[] = [
   caso("compra_meses", "transaccion_id", "transaccion", "gastoTarjeta", { trigger: "SIFQ1" }),
   caso("compra_meses_mensualidad", "compra_meses_id", "compra_meses", "compraMeses"),
   caso("servicio", "proveedor_id", "contraparte", "contraparte"),
+  caso("servicio", "producto_id", "producto", "cuenta"),
+  caso("servicio", "categoria_id", "categoria", "catGasto"),
   caso("servicio", "miembro_predeterminado_id", "miembro", "miembro"),
   caso("gasto_estimado_dependiente", "dependiente_id", "dependiente", "dependiente"),
   caso("gasto_estimado_dependiente", "categoria_id", "categoria", "catGasto"),

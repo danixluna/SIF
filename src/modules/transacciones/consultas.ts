@@ -6,18 +6,22 @@ import type { Moneda } from "@/lib/dinero";
 import { esFecha, hoy as hoyEs } from "@/lib/fechas";
 import { esUuid } from "@/lib/texto";
 import { opcionesContraparte } from "@/modules/contrapartes/contrapartes";
+import { adjuntosDe } from "@/modules/adjuntos/adjuntos";
 import { comprasMeses } from "@/modules/deudas/comprasMeses";
+import { etiquetasDe, opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
+import { opcionesServicio } from "@/modules/servicios/vinculo";
+import { PUEDE_CAMBIAR_SERVICIO } from "./movimientos";
 import { arbolCategorias } from "@/modules/perfil-miembros/categorias";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { repartoDe, repartoPredeterminado } from "@/modules/reparto/reglas";
 import { listarTarjetas, MODALIDADES, TIPOS_TARJETA } from "@/modules/tarjetas/tarjetas";
-import { AMBITOS, ESTADOS, TIPOS, VINCULOS, type Tipo } from "./catalogos";
+import { AMBITOS, ESTADOS, TIPOS, type Tipo } from "./catalogos";
 
 type Estado = keyof typeof ESTADOS;
 type Ambito = keyof typeof AMBITOS;
 
 /** Un apartado lleva el nombre de su cuenta: "BBVA › Viaje". Espera vw_producto_saldo con ese alias. */
-const nombreProducto = (s: SQL) => sql`(SELECT COALESCE(cp.nombre || ' › ', '') || ${s}.nombre FROM (SELECT 1) uno LEFT JOIN cuenta cp ON cp.perfil_id = ${s}.perfil_id AND cp.id = ${s}.cuenta_padre_id)`;
+export const nombreProducto = (s: SQL) => sql`(SELECT COALESCE(cp.nombre || ' › ', '') || ${s}.nombre FROM (SELECT 1) uno LEFT JOIN cuenta cp ON cp.perfil_id = ${s}.perfil_id AND cp.id = ${s}.cuenta_padre_id)`;
 
 /** Lo ya revertido de `t` (I-1): en la moneda de su monto o, del lado `destino`, en la de llegada. `solo` limita qué reversiones (`z`) cuentan. */
 const revertido = (lado: "real" | "destino" = "real", solo = sql`true`) => sql`COALESCE((SELECT sum(sif.importe_revertido(z.moneda, z.monto_real, z.monto_destino, t.moneda, ${sql.raw(`'${lado}'`)})) FROM transaccion z
@@ -75,7 +79,7 @@ export async function opcionesCategoria(db: Db, perfilId: string) {
  * Lo que necesita el formulario de alta (HU-01, HU-07 y HU-11). Solo ofrece lo activo (RT-02, regla 4) y lo que aún se debe;
  * `usados` son los productos del movimiento que se corrige, que se ofrecen aunque sean una deuda liquidada.
  */
-export async function opcionesMovimiento(db: Db, perfilId: string, usados: (string | null)[] = []) {
+export async function opcionesMovimiento(db: Db, perfilId: string, usados: (string | null)[] = [], hoy: string = hoyEs()) {
   const miembros = (await listarMiembros(db, perfilId)).filter((m) => m.estado === "Activo");
   return {
     productos: (await opcionesProducto(db, perfilId)).filter((p) => p.activo && (!p.liquidada || usados.includes(p.id))),
@@ -85,6 +89,8 @@ export async function opcionesMovimiento(db: Db, perfilId: string, usados: (stri
     contrapartes: await opcionesContraparte(db, perfilId),
     /** El predeterminado de lo compartido. */
     reparto: await repartoPredeterminado(db, perfilId),
+    servicios: await opcionesServicio(db, perfilId, hoy),
+    etiquetas: (await opcionesEtiqueta(db, perfilId)).map((e) => e.nombre),
   };
 }
 export type OpcionesMovimiento = Awaited<ReturnType<typeof opcionesMovimiento>>;
@@ -106,6 +112,11 @@ export interface FiltroMovimientos {
   miembro?: string;
   ambito?: string;
   vinculo?: string;
+  etiqueta?: string;
+  /** Sin los planeados, que la pantalla muestra aparte. */
+  sinPlaneados?: boolean;
+  /** Del más antiguo al más reciente. */
+  ascendente?: boolean;
   /** Muestra también lo corregido y lo deshecho, con sus montos originales. */
   correcciones?: boolean;
   pagina?: number;
@@ -124,6 +135,8 @@ export interface MovimientoListado {
   contraparte: string | null;
   origen: string | null;
   destino: string | null;
+  /** El producto que pagó, recibió o se ajustó es una deuda. */
+  enDeuda: boolean;
   ambito: Ambito | null;
   responsable: string | null;
   notas: string | null;
@@ -144,6 +157,7 @@ const COLUMNAS = sql`
   d.moneda AS "monedaDestino", COALESCE(kp.nombre || ' › ', '') || k.nombre AS categoria, c.nombre AS contraparte,
   CASE WHEN o.producto_id IS NOT NULL THEN ${nombreProducto(sql`o`)} END AS origen,
   CASE WHEN d.producto_id IS NOT NULL THEN ${nombreProducto(sql`d`)} END AS destino,
+  COALESCE(o.tipo_producto, d.tipo_producto) = 'Deuda' AS "enDeuda",
   t.ambito, r.nombre AS responsable, t.notas,
   (SELECT NULLIF(sum(x.monto - COALESCE((SELECT sum(j.monto) FROM cuenta_por_cobrar_ajuste j WHERE j.perfil_id = x.perfil_id AND j.cuenta_por_cobrar_id = x.id), 0)), 0)::text
      FROM cuenta_por_cobrar x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id) AS "porCobrar",
@@ -180,7 +194,8 @@ const VIGENTE = sql`(
  */
 export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovimientos = {}): Promise<{ filas: MovimientoListado[]; total: number; ocultos: number }> {
   const id = (v?: string) => (v && esUuid(v) ? v : undefined);
-  const [producto, tarjeta, categoria, miembro] = [id(f.producto), id(f.tarjeta), id(f.categoria), id(f.miembro)];
+  const [producto, tarjeta, categoria, miembro, etiqueta] = [id(f.producto), id(f.tarjeta), id(f.categoria), id(f.miembro), id(f.etiqueta)];
+  const sentido = f.ascendente ? sql`ASC` : sql`DESC`;
   const fecha = sql`COALESCE(t.fecha_real, t.fecha_esperada)`;
   const suyos = sql`(SELECT ${producto}::uuid UNION ALL SELECT a.id FROM apartado a WHERE a.perfil_id = ${perfilId} AND a.cuenta_padre_id = ${producto}::uuid)`;
   const parte = miembro ? sql`(SELECT v.parte FROM vw_transaccion_parte_miembro v WHERE v.perfil_id = t.perfil_id AND v.transaccion_id = t.id AND v.miembro_id = ${miembro}::uuid)` : sql`NULL::numeric`;
@@ -194,8 +209,11 @@ export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovim
     producto ? sql`(t.producto_origen_id IN ${suyos} OR t.producto_destino_id IN ${suyos})` : undefined,
     tarjeta ? sql`t.tarjeta_id = ${tarjeta}::uuid` : undefined,
     categoria ? sql`(k.id = ${categoria}::uuid OR k.categoria_padre_id = ${categoria}::uuid)` : undefined,
+    etiqueta ? sql`EXISTS (SELECT 1 FROM transaccion_etiqueta x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id AND x.etiqueta_id = ${etiqueta}::uuid)` : undefined,
+    f.sinPlaneados ? sql`t.estado_transaccion <> 'Planeada'` : undefined,
+    f.vinculo === "servicio" ? sql`t.servicio_id IS NOT NULL` : undefined,
     f.vinculo === "cobro" ? sql`t.cuenta_por_cobrar_id IS NOT NULL` : undefined,
-    f.vinculo && f.vinculo !== "cobro" && Object.hasOwn(VINCULOS, f.vinculo)
+    f.vinculo === "porCobrar"
       ? sql`EXISTS (SELECT 1 FROM cuenta_por_cobrar x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id)`
       : undefined,
     miembro
@@ -221,9 +239,9 @@ export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovim
        WHERE ${sql.join(condiciones, sql` AND `)})
     SELECT ${COLUMNAS}, e.parte::text AS parte, n.total, n.ocultos ${comoQuedo}
       FROM (SELECT count(*) FILTER (WHERE ${f.correcciones ? sql`true` : sql`vigente`})::int AS total, count(*) FILTER (WHERE NOT vigente)::int AS ocultos FROM elegidos) n
-      LEFT JOIN (SELECT * FROM elegidos ${f.correcciones ? sql`` : sql`WHERE vigente`} ORDER BY orden DESC, fecha_registro DESC, id LIMIT ${POR_PAGINA} OFFSET ${(Math.max(1, f.pagina ?? 1) - 1) * POR_PAGINA}) e ON true
+      LEFT JOIN (SELECT * FROM elegidos ${f.correcciones ? sql`` : sql`WHERE vigente`} ORDER BY orden ${sentido}, fecha_registro ${sentido}, id LIMIT ${POR_PAGINA} OFFSET ${(Math.max(1, f.pagina ?? 1) - 1) * POR_PAGINA}) e ON true
       LEFT JOIN transaccion t ON t.perfil_id = ${perfilId} AND t.id = e.id ${UNIONES}
-     ORDER BY e.orden DESC, e.fecha_registro DESC, e.id`)) as unknown as Fila[];
+     ORDER BY e.orden ${sentido}, e.fecha_registro ${sentido}, e.id`)) as unknown as Fila[];
   // Siempre viene al menos un renglón, con los totales; sin Id si la página está vacía.
   const { total, ocultos } = filas[0]!;
   return { filas: filas.filter((m) => m.id).map(({ quedo, ...m }) => ({ ...m, ...quedo })), total, ocultos };
@@ -278,6 +296,11 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string, ho
        WHERE pt.perfil_id = ${perfilId}
          AND pt.producto_id = COALESCE((SELECT a.cuenta_padre_id FROM apartado a WHERE a.perfil_id = ${perfilId} AND a.id = ${producto}::uuid), ${producto}::uuid)
        ORDER BY m.rol, m.nombre`),
+    /** El servicio que se paga (HU-06), y si todavía se puede cambiar. */
+    servicio: (await consulta<{ id: string; nombre: string }>(sql`SELECT s.id::text, s.nombre FROM servicio s WHERE s.perfil_id = ${perfilId} AND s.id = ${t!.servicioId}::uuid`))[0],
+    cambiaServicio: (await consulta<{ v: boolean }>(sql`SELECT ${PUEDE_CAMBIAR_SERVICIO} AS v FROM transaccion WHERE perfil_id = ${perfilId} AND id = ${id}::uuid`))[0]!.v,
+    etiquetas: await etiquetasDe(db, perfilId, id),
+    adjuntos: await adjuntosDe(db, perfilId, id),
     partes: await consulta<{ nombre: string; parte: string }>(sql`
       SELECT m.nombre, v.parte::text FROM vw_transaccion_parte_miembro v
         JOIN miembro m ON m.perfil_id = v.perfil_id AND m.id = v.miembro_id

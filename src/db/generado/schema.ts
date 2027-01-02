@@ -450,6 +450,8 @@ export const servicio = pgTable("servicio", {
 	condicionesCancelacion: text("condiciones_cancelacion"),
 	metodoCalculoPenalizacion: text("metodo_calculo_penalizacion"),
 	estado: estadoRegistro().default('Activo').notNull(),
+	productoId: uuid("producto_id"),
+	categoriaId: uuid("categoria_id"),
 });
 
 export const snapshotApartadoDetalle = pgTable("snapshot_apartado_detalle", {

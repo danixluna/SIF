@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useEffectEvent, useRef, type ComponentProps, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Enlace } from "@/components/enlace";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,10 @@ export function Formulario({ accion, boton, variante, alGuardar, limpiar, classN
       {children}
       {estado.error && (
         <Alert variant="destructive">
-          <AlertDescription>{estado.error}</AlertDescription>
+          <AlertDescription>
+            {estado.error}
+            {estado.enlace && <Enlace href={estado.enlace}>Ver el movimiento</Enlace>}
+          </AlertDescription>
         </Alert>
       )}
       <div className="flex items-center gap-3">

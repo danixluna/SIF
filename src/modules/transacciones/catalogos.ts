@@ -28,8 +28,8 @@ export const RESULTADOS = {
   Disfrutar: "Disfrutar",
   Otro: "Otro",
 } as const;
-/** HU-08: por ahora, lo único con lo que se liga un movimiento es lo que te deben. */
-export const VINCULOS = { porCobrar: "Con algo por cobrar", cobro: "Cobro de lo que te deben" } as const;
+/** HU-08: por ahora, con lo que se liga un movimiento. Presupuesto, metas, dependientes y nómina llegan con sus épicas. */
+export const VINCULOS = { porCobrar: "Con algo por cobrar", cobro: "Cobro de lo que te deben", servicio: "Pago de un servicio" } as const;
 
 /**
  * P0-04: a una deuda solo llega un Ingreso de estas categorías base o de sus subcategorías, y de una inversión solo sale un

@@ -5,12 +5,13 @@
  * los vínculos los cuida la base (0006 y 0015).
  */
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { categoria, compraMeses, deuda, transaccion } from "@/db/generado/schema";
+import { adjunto, categoria, compraMeses, deuda, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { aEntero, esCero, formatearMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { exigirFechaPasada, fechaCorta } from "@/lib/fechas";
 import { esUuid, opcional } from "@/lib/texto";
+import { etiquetasDe, guardarEtiquetas } from "@/modules/etiquetas/etiquetas";
 import { registrarCobro } from "@/modules/reparto/porCobrar";
 import { mismoReparto, repartoDe, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { registrarTransaccion, type NuevaTransaccion } from "./confirmarTransaccion";
@@ -285,7 +286,14 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   );
   for (const c of cobros)
     await registrarCobro(db, perfilId, destinoDe(c.porCobrarId)!.id, { monto: c.monto, productoId: c.productoId, fecha: c.fecha, notas: c.notas ?? undefined }, hoy, c.id);
+  await pasarAnexos(db, perfilId, id, correcto);
   return { id: correcto, como: "nuevo" };
+}
+
+/** HU-13: el movimiento correcto lleva las etiquetas del original y se queda con sus archivos. */
+async function pasarAnexos(db: Db, perfilId: string, de: string, a: string): Promise<void> {
+  await guardarEtiquetas(db, perfilId, a, await etiquetasDe(db, perfilId, de));
+  await db.update(adjunto).set({ transaccionId: a }).where(and(eq(adjunto.perfilId, perfilId), eq(adjunto.transaccionId, de)));
 }
 
 /** Un cobro cambia de cuenta, monto, fecha o notas; de quién y de qué es sale de lo que se cobra (EP-12 HU-04). */
@@ -308,5 +316,6 @@ async function corregirCobro(db: Db, perfilId: string, o: PorRevertir, datos: Nu
   }
   await revertirLoQueQueda(db, perfilId, o, hoy);
   const { id } = await registrarCobro(db, perfilId, fila.cuentaPorCobrarId!, { monto, productoId: producto.id, fecha, notas: datos.notas }, hoy, fila.id);
+  await pasarAnexos(db, perfilId, fila.id, id);
   return { id, como: "nuevo" };
 }

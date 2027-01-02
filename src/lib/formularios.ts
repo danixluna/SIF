@@ -1,8 +1,11 @@
+import { traducirError } from "@/modules/transacciones/errores";
 import { mensajeDeRechazo } from "./mensajes";
 
 /** Lo que una acción le devuelve a su formulario. */
 export interface EstadoFormulario {
   error?: string;
+  /** Con el error: a dónde ir a verlo. */
+  enlace?: string;
   listo?: string;
 }
 
@@ -14,7 +17,8 @@ export async function intentar(fn: () => Promise<string | void>, listo?: string)
     return { listo: (await fn()) ?? listo };
   } catch (error) {
     const mensaje = mensajeDeRechazo(error);
-    if (mensaje) return { error: mensaje };
+    const enlazada = traducirError(error)?.transaccionEnlazada;
+    if (mensaje) return enlazada ? { error: mensaje, enlace: `/movimientos/${enlazada}` } : { error: mensaje };
     throw error;
   }
 }

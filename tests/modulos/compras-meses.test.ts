@@ -202,7 +202,7 @@ describe("T-2 · ciclo cada tantos días", () => {
     const s = await nuevo();
     const id = await s.tarjeta();
     await s.mover(s.compra(id));
-    await s.como((db) => editarDeuda(db, s.perfilId, id, { ...s.comunes, nombre: "Oro", limiteCredito: "30000", ...dias({ corteReferencia: "2026-02-19" }) }, HOY));
+    await s.como((db) => editarDeuda(db, s.perfilId, id, { ...s.comunes, nombre: "Oro", limiteCredito: "30000", ...dias({ corteReferencia: "2026-02-19" }), cortes: "banco" }, HOY));
     expect(await s.ver(id)).toMatchObject({ deuda: { cicloDias: 28, diaCorte: null, diaLimitePago: null } });
     expect((await s.plan(id)).map((m) => m[1])).toEqual(["2026-02-10", "2026-02-19", "2026-03-19"]);
     expect((await s.estados(id, "2026-02-20")).map((e) => [e.corte, e.limite, e.mensualidades])).toEqual([["2026-02-19", "2026-03-06", "666.6700"], ["2026-02-10", "2026-02-28", "666.6700"]]);
@@ -277,7 +277,7 @@ describe("T-4 y T-5 · lo que se registró mal o ya empezado", () => {
     const [t] = await sql<{ id: string }[]>`SELECT id FROM transaccion WHERE producto_destino_id = ${id}`;
     const ajuste = { tipo: "Ajuste", productoId: id, sentido: "sube", monto: "10000", fecha: "2026-01-15", notas: "Saldo inicial" };
     await s.corregir(t!.id, ajuste);
-    expect((await s.estados(id))[0]).toMatchObject({ saldo: "10000.0000", saldoHoy: "10000.0000" });
+    expect((await s.estados(id))[0]).toMatchObject({ saldo: "10000.0000" });
     expect(await saldo(sql, "deuda", id)).toBe("10000.0000");
     // Cuadrar en esa fecha compara con el saldo ya corregido.
     const cuadrar = (saldoReal: string) => s.como((db) => cuadrarSaldo(db, s.perfilId, id, { saldoReal, fecha: "2026-02-10", nota: "Banco" }, HOY));

@@ -40,6 +40,11 @@ export interface DatosDeuda {
   diaCorte?: string;
   diaLimite?: string;
   limiteCredito?: string;
+  /**
+   * Al editar, si cambian el corte o la fecha límite: "banco", si el banco los cambió y valen desde el siguiente corte; si no, estaban
+   * mal y los estados de cuenta se rehacen con las fechas nuevas (U-3).
+   */
+  cortes?: string;
 }
 export interface NuevaDeuda extends DatosDeuda {
   tipo: string;
@@ -160,18 +165,26 @@ export async function crearDeuda(db: Db, perfilId: string, datos: NuevaDeuda, ho
   return id;
 }
 
-/** HU-02. En una tarjeta, el corte, el día límite y el límite de crédito nuevos aplican desde el siguiente estado de cuenta. */
+/** HU-02. En una tarjeta, el límite de crédito nuevo aplica desde el siguiente estado de cuenta; las fechas, según `cortes`. */
 export async function editarDeuda(db: Db, perfilId: string, id: string, datos: DatosDeuda, hoy: string): Promise<void> {
   await obtenerProducto(db, perfilId, id, ["Deuda"]);
   const suya = and(eq(deuda.perfilId, perfilId), eq(deuda.id, id));
-  const [d] = await db.select({ tipo: deuda.tipo }).from(deuda).where(suya);
+  const fechas = { diaCorte: deuda.diaCorte, diaLimitePago: deuda.diaLimitePago, cicloDias: deuda.cicloDias, corteReferencia: deuda.corteReferencia, diasParaPagar: deuda.diasParaPagar };
+  const [d] = await db.select({ tipo: deuda.tipo, ...fechas }).from(deuda).where(suya);
   // Los cortes que ya pasaron se cierran con las condiciones que tenían.
   if (d!.tipo === "TarjetaCredito") await db.execute(sql`SELECT sif.generar_estados_cuenta(${perfilId}::uuid, ${hoy}::date)`);
   const montos = d!.tipo !== "TarjetaCredito" && {
     ...(datos.montoOriginal !== undefined && { montoOriginal: leerMontoPositivo(datos.montoOriginal, "lo que se recibió") }),
     ...(datos.pagadoAntes !== undefined && { pagadoAntes: leerMonto(datos.pagadoAntes.trim() || "0", "lo que ya habías pagado") }),
   };
-  await db.update(deuda).set({ ...(await condiciones(db, perfilId, d!.tipo, datos)), ...montos }).where(suya);
+  const nuevos = await condiciones(db, perfilId, d!.tipo, datos);
+  const rehacer = "diaCorte" in nuevos && datos.cortes !== "banco" && (Object.keys(fechas) as (keyof typeof fechas)[]).some((f) => d![f] !== nuevos[f]);
+  if (rehacer) await db.execute(sql`SELECT set_config('sif.rehacer_cortes', ${id}, true)`);
+  await db.update(deuda).set({ ...nuevos, ...montos }).where(suya);
+  if (rehacer) {
+    await db.execute(sql`SELECT sif.rehacer_estados_cuenta(${perfilId}::uuid, ${id}::uuid, ${hoy}::date)`);
+    await db.execute(sql`SELECT set_config('sif.rehacer_cortes', '', true)`);
+  }
   await cambiarTitulares(db, perfilId, id, datos.titulares);
 }
 

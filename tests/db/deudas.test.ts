@@ -204,7 +204,7 @@ describe("Estados de cuenta", () => {
     expect((await s.estados(d)).at(-1)!.slice(0, 4)).toEqual(["2026-05-11", "2026-06-10", "2026-06-28", "50.0000"]);
   });
 
-  it("PM-08: un gasto tardío cambia el Estimado, no el Confirmado; también cambiar la categoría o deshacer el interés", async () => {
+  it("PM-08: un gasto tardío cambia el Estimado, y el Confirmado sin tocar lo del banco (U-2); también cambiar la categoría o deshacer el interés", async () => {
     const s = await pm01();
     await s.gasto(s.d, "1000", "2026-02-05");
     expect((await s.estados(s.d))[0]!.slice(3)).toEqual(["13000.0000", "348.0000", "537.7800"]);
@@ -215,7 +215,66 @@ describe("Estados de cuenta", () => {
     expect((await s.estados(s.d))[0]!.slice(3)).toEqual(["12652.0000", "0.0000", "375.0000"]);
     await sql`UPDATE estado_cuenta_tarjeta SET estado = 'Confirmado', fecha_confirmacion = now(), pago_minimo = 900 WHERE deuda_id = ${s.d}`;
     await s.gasto(s.d, "10", "2026-02-06");
-    expect((await s.estados(s.d))[0]!.slice(3)).toEqual(["12652.0000", "0.0000", "900.0000"]);
+    expect((await s.estados(s.d))[0]!.slice(3)).toEqual(["12662.0000", "0.0000", "900.0000"]);
+  });
+
+  it("U-2: un Estimado que se queda sin movimientos se quita, y uno anterior al primero se crea", async () => {
+    const s = await nuevo();
+    const d = await s.tarjeta();
+    const mal = await s.inicial(d, "1000", "2026-01-15");
+    await s.generar("2026-02-12");
+    expect(await s.estados(d)).toHaveLength(1);
+    await sql.begin(async (tx) => {
+      await insertarTx(tx as unknown as Sql, s.p, { tipo: "Ajuste", origen: d, monto: "1000", fecha: "2026-02-20", revierte: mal });
+      await insertarTx(tx as unknown as Sql, s.p, { tipo: "Ajuste", destino: d, monto: "700", fecha: "2026-02-15", corrige: mal });
+    });
+    expect(await s.estados(d)).toEqual([]);
+    await s.generar("2026-03-12");
+    expect((await s.estados(d)).map((e) => [e[0], e[1], e[3]])).toEqual([["2026-02-11", "2026-03-10", "700.0000"]]);
+    await s.gasto(d, "50", "2026-01-05");
+    await s.generar("2026-03-12");
+    expect((await s.estados(d)).map((e) => [e[0], e[1], e[3]])).toEqual([["2025-12-11", "2026-01-10", "50.0000"], ["2026-01-11", "2026-02-10", "50.0000"], ["2026-02-11", "2026-03-10", "750.0000"]]);
+  });
+
+  it("U-3: con otras fechas de corte se rehacen; el Confirmado conserva lo del banco y las mensualidades se acomodan desde la compra", async () => {
+    const s = await nuevo();
+    const d = await s.tarjeta();
+    await s.inicial(d, "1000", "2025-12-15");
+    const compra = await s.gasto(d, "300", "2026-01-12");
+    await sql`SELECT sif.registrar_compra_meses(${s.p.perfilId}, ${d}, ${compra}, NULL, 300, 3, 0, '2026-01-12')`;
+    await s.generar("2026-03-12");
+    expect((await s.estados(d)).map((e) => e[1])).toEqual(["2026-01-10", "2026-02-10", "2026-03-10"]);
+    await sql`UPDATE estado_cuenta_tarjeta SET estado = 'Confirmado', fecha_confirmacion = now(), pago_minimo = 900 WHERE deuda_id = ${d} AND fecha_corte < '2026-03-01'`;
+    const cambiar = (dia: number, hoy: string) =>
+      sql.begin(async (tx) => {
+        await tx`SELECT set_config('sif.rehacer_cortes', ${d}, true)`;
+        await tx`UPDATE deuda SET dia_corte = ${dia}, limite_credito = 99000 WHERE id = ${d}`;
+        await tx`SELECT sif.rehacer_estados_cuenta(${s.p.perfilId}, ${d}, ${hoy})`;
+      });
+    const meses = async () => (await sql<{ c: string }[]>`SELECT fecha_corte::text AS c FROM compra_meses_mensualidad WHERE perfil_id = ${s.p.perfilId} ORDER BY numero`).map((x) => x.c);
+    await cambiar(20, "2026-03-12");
+    const limites = sql`SELECT DISTINCT limite_credito_al_corte::text AS l FROM estado_cuenta_tarjeta WHERE deuda_id = ${d}`;
+    expect((await s.estados(d)).map((e) => [e[0], e[1], e[2], e[3], e[5]])).toEqual([
+      ["2025-11-21", "2025-12-20", "2025-12-28", "1000.0000", "375.0000"],
+      ["2025-12-21", "2026-01-20", "2026-01-28", "1300.0000", "900.0000"],
+      ["2026-01-21", "2026-02-20", "2026-02-28", "1300.0000", "900.0000"],
+    ]);
+    expect((await limites).map((x) => x.l)).toEqual(["30000.0000"]);
+    expect(await meses()).toEqual(["2026-01-20", "2026-02-20", "2026-03-20"]);
+    // De regreso: todo queda como al principio.
+    await cambiar(10, "2026-03-12");
+    expect((await s.estados(d)).map((e) => [e[0], e[1], e[5]])).toEqual([["2025-12-11", "2026-01-10", "900.0000"], ["2026-01-11", "2026-02-10", "900.0000"], ["2026-02-11", "2026-03-10", "475.0000"]]);
+    expect(await meses()).toEqual(["2026-02-10", "2026-03-10", "2026-04-10"]);
+  });
+
+  it("U-3: si el banco cambia el corte por unos días, no hay un estado de cuenta de dos días", async () => {
+    const s = await nuevo();
+    const d = await s.tarjeta();
+    await s.inicial(d, "1000", "2026-01-15");
+    await s.generar("2026-02-11");
+    await sql`UPDATE deuda SET dia_corte = 12 WHERE id = ${d}`;
+    await s.generar("2026-03-13");
+    expect((await s.estados(d)).map((e) => e.slice(0, 2))).toEqual([["2026-01-11", "2026-02-10"], ["2026-02-11", "2026-03-12"]]);
   });
 });
 

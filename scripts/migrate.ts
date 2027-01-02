@@ -20,7 +20,7 @@ const carpeta = path.join(raiz, "db", "migrations");
 const shim = path.join(raiz, "db", "test", "supabase-shim.sql");
 
 export async function migrar(url: string, opciones: { shim?: boolean; silencioso?: boolean } = {}) {
-  const sql = postgres(url, { max: 1, onnotice: () => {}, ...opcionesSsl(url) });
+  const sql = postgres(url, { max: 1, onnotice: (n) => n.severity === "WARNING" && console.warn(`::warning::${n.message}`), ...opcionesSsl(url) });
   const log = (m: string) => {
     if (!opciones.silencioso) console.log(m);
   };
