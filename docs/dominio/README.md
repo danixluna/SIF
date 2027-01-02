@@ -2,26 +2,26 @@
 
 Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditorías y sus validaciones, en `/SIF/Docs/auditoria`. **No se copian a este repositorio**, que es público. Nunca se borran ni se sobrescriben: cada cambio es una versión nueva en un archivo nuevo.
 
-## Versiones vigentes (1-ene-2027)
+## Versiones vigentes (2-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.10. Recogen las decisiones L-1 a L-4 (puntos 40 a 43) y T-1 a T-7 (puntos 56 a 68).
+Tabla 1.1 del Plan de Desarrollo v0.11. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-7 (puntos 69 a 75). La U-8 y la U-9 (puntos 76 y 77) van en las versiones siguientes.
 
 | Documento | Versión vigente |
 |---|---|
-| Modelo de dominio | `Domain_v0.24.md` |
-| Modelo relacional | `ModeloRelacional_v0.16.md` |
-| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.13.md` (115 HU, 12 épicas) |
-| Épicas | `SIF_Epicas_MVP_v0.10.md` |
-| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.10.md` (CP-01 a CP-100, PM-01 a PM-09) |
-| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.9.md` |
-| Plan de desarrollo | `Plan_Desarrollo_v0.10.md` |
+| Modelo de dominio | `Domain_v0.25.md` |
+| Modelo relacional | `ModeloRelacional_v0.17.md` |
+| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.14.md` (115 HU, 12 épicas) |
+| Épicas | `SIF_Epicas_MVP_v0.11.md` |
+| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.11.md` (CP-01 a CP-106, PM-01 a PM-09) |
+| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.10.md` |
+| Plan de desarrollo | `Plan_Desarrollo_v0.11.md` |
 | Auditoría integral pre-desarrollo | `auditoria/Auditoria_SIF_Integral_2026-12-19.md` |
 
 Antes de trabajar, revisa en Dropbox si hay una versión más nueva que las de esta tabla.
 
-## Cómo se tradujo el Modelo v0.16 a SQL
+## Cómo se tradujo el Modelo v0.17 a SQL
 
-`db/migrations` sigue `ModeloRelacional_v0.16.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
+`db/migrations` sigue `ModeloRelacional_v0.17.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
 
 ### Puntos por confirmar con el dueño del producto
 
@@ -124,9 +124,11 @@ Luna pidió los signos de la lista y que el estado de cuenta se recalcule al cam
 70. **Recalcular un estado de cuenta Confirmado (U-2; pedido de Luna):** cambian las cifras que calcula SIF (saldo al corte, intereses, sugeridos). El mínimo, el pago sin intereses y el saldo que se copiaron del banco nunca cambian.
 71. **Cambiar las fechas de corte (U-3):** la app pregunta por qué. Si estaban mal, los estados de cuenta se rehacen con las fechas correctas; si las cambió el banco, valen desde el siguiente corte.
 72. **Movimientos planeados (U-4):** no tocan saldos y al confirmarlos se conserva lo esperado. Se ven en "Por venir". Uno anulado queda a la vista; borrar es solo para lo anotado por error. Un ajuste no se planea.
-73. **Servicio (U-5):** además de lo que pide EP-5 HU-01, guarda con qué se paga (de ahí sale su moneda; sin eso, pesos) y la categoría de sus gastos, las dos opcionales. El método de pago es "Lo pago yo cada vez" o "Se cobra solo". Entre los activos no se repite el nombre, y lo cuida la base.
+73. **Servicio (U-5):** además de lo que pide EP-5 HU-01, guarda con qué se paga y la categoría de sus gastos, las dos opcionales. El método de pago es "Lo pago yo cada vez" o "Se cobra solo". Entre los activos no se repite el nombre, y lo cuida la base.
 74. **Próximo pago de un servicio (U-6):** el que sigue al último anotado. Si la primera fecha es vieja, no se proponen los pagos de antes de hoy. Un gasto del servicio puede ser un cargo extra, que no cuenta como uno de sus pagos.
 75. **Etiquetas y archivos (U-7):** hasta 10 de cada uno por movimiento. Al corregirlo pasan al movimiento correcto.
+76. **Moneda de un servicio (U-8; pedido de Luna, cambia U-5; 0022):** es la que cobra el proveedor, sin importar con qué se pague. Si la cuenta es de otra moneda, en cada pago se captura lo que salió y la pantalla dice el tipo de cambio que resulta, que no se guarda. Un pago planeado de esa cuenta es un estimado con el último tipo de cambio capturado, y al confirmarlo se pide lo que salió. Los servicios que ya existían conservan su cifra en la moneda de su cuenta: se corrigen al editarlos.
+77. **Último pago de un servicio (U-9; pedido de Luna; 0023):** al crearlo se puede dar la fecha del último pago en vez de la del próximo; el siguiente se cuenta desde ahí, sin proponer otra vez el que ya se hizo. SIF busca gastos sin servicio a una semana o menos de esa fecha y ofrece enlazar uno; es opcional y no crea ni cambia montos ni saldos. El gasto enlazado hereda la necesidad del servicio. También se puede al editar un servicio que aún no tiene pagos.
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 

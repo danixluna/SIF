@@ -8,6 +8,7 @@ import { esUuid } from "@/lib/texto";
 import { opcionesContraparte } from "@/modules/contrapartes/contrapartes";
 import { adjuntosDe } from "@/modules/adjuntos/adjuntos";
 import { comprasMeses } from "@/modules/deudas/comprasMeses";
+import { tipoCambioEn } from "@/modules/productos/tipoCambio";
 import { etiquetasDe, opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
 import { opcionesServicio } from "@/modules/servicios/vinculo";
 import { PUEDE_CAMBIAR_SERVICIO } from "./movimientos";
@@ -90,6 +91,8 @@ export async function opcionesMovimiento(db: Db, perfilId: string, usados: (stri
     /** El predeterminado de lo compartido. */
     reparto: await repartoPredeterminado(db, perfilId),
     servicios: await opcionesServicio(db, perfilId, hoy),
+    /** El último, para estimar un pago que sale de una cuenta en otra moneda. */
+    tipoCambio: await tipoCambioEn(db, perfilId, hoy),
     etiquetas: (await opcionesEtiqueta(db, perfilId)).map((e) => e.nombre),
   };
 }
@@ -297,7 +300,7 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string, ho
          AND pt.producto_id = COALESCE((SELECT a.cuenta_padre_id FROM apartado a WHERE a.perfil_id = ${perfilId} AND a.id = ${producto}::uuid), ${producto}::uuid)
        ORDER BY m.rol, m.nombre`),
     /** El servicio que se paga (HU-06), y si todavía se puede cambiar. */
-    servicio: (await consulta<{ id: string; nombre: string }>(sql`SELECT s.id::text, s.nombre FROM servicio s WHERE s.perfil_id = ${perfilId} AND s.id = ${t!.servicioId}::uuid`))[0],
+    servicio: (await consulta<{ id: string; nombre: string; importe: string; moneda: Moneda }>(sql`SELECT s.id::text, s.nombre, s.importe_actual::text AS importe, s.moneda FROM servicio s WHERE s.perfil_id = ${perfilId} AND s.id = ${t!.servicioId}::uuid`))[0],
     cambiaServicio: (await consulta<{ v: boolean }>(sql`SELECT ${PUEDE_CAMBIAR_SERVICIO} AS v FROM transaccion WHERE perfil_id = ${perfilId} AND id = ${id}::uuid`))[0]!.v,
     etiquetas: await etiquetasDe(db, perfilId, id),
     adjuntos: await adjuntosDe(db, perfilId, id),

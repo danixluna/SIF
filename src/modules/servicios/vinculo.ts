@@ -2,7 +2,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { servicio } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
-import { paraCampo } from "@/lib/dinero";
+import { paraCampo, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { esFecha } from "@/lib/fechas";
 import { esUuid } from "@/lib/texto";
@@ -33,6 +33,8 @@ export interface OpcionServicio {
   nombre: string;
   necesidad: keyof typeof NECESIDADES;
   importe: string;
+  /** En la que se cobra; la cuenta con que se paga puede ser de otra. */
+  moneda: Moneda;
   productoId: string | null;
   categoriaId: string | null;
   proveedorId: string;
@@ -44,7 +46,7 @@ export interface OpcionServicio {
 /** Los activos, para elegir uno en un gasto. */
 export async function opcionesServicio(db: Db, perfilId: string, hoy: string): Promise<OpcionServicio[]> {
   const filas = (await db.execute(sql`
-    SELECT s.id::text, s.nombre, s.necesidad, s.importe_actual::text AS importe, s.producto_id::text AS "productoId", s.categoria_id::text AS "categoriaId",
+    SELECT s.id::text, s.nombre, s.necesidad, s.importe_actual::text AS importe, s.moneda, s.producto_id::text AS "productoId", s.categoria_id::text AS "categoriaId",
            s.proveedor_id::text AS "proveedorId", COALESCE(s.miembro_predeterminado_id::text, ${COMPARTIDO}) AS "deQuien",
            ARRAY(SELECT p.fecha::text FROM sif.proximos_pagos(s, ${hoy}::date, 6) p) AS proximos
       FROM servicio s WHERE s.perfil_id = ${perfilId} AND s.estado = 'Activo' ORDER BY sif.normalizar_nombre(s.nombre)`)) as unknown as OpcionServicio[];

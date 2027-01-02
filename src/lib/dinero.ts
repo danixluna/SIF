@@ -60,5 +60,24 @@ export function mensualidadDe(total: string, meses: number): string {
   return deEntero(((aEntero(total) + entre / 2n) / entre) * 100n);
 }
 
+const MILLON = 1_000_000n;
+/** El mismo monto en la otra moneda, en centavos y mitad hacia arriba (RT-04). null si no llega a un centavo. Es un estimado: lo que salió se captura. */
+export function estimarEnOtra(monto: string, moneda: Moneda, mxnPorUsd: string): string | null {
+  const [enteros, decimales = ""] = mxnPorUsd.split(".");
+  const tasa = BigInt(enteros || "0") * MILLON + BigInt(decimales.slice(0, 6).padEnd(6, "0"));
+  if (tasa <= 0n) return null;
+  const [num, den] = moneda === "USD" ? [aEntero(monto) * tasa, MILLON * 100n] : [aEntero(monto) * MILLON, tasa * 100n];
+  const centavos = (num + den / 2n) / den;
+  return centavos > 0n ? paraCampo(deEntero(centavos * 100n)) : null;
+}
+
+/** Los pesos por dólar que resultan de dos montos (P-01), con hasta 4 decimales. null si no se puede calcular. Para avisar mientras se captura. */
+export function pesosPorDolar(mxn: string, usd: string): string | null {
+  const [m, u] = [aEntero(mxn), aEntero(usd)];
+  return m > 0n && u > 0n ? sinCeros(deEntero((m * ESCALA + u / 2n) / u)) : null;
+}
+/** "17.500000" → "17.5", para mostrar un tipo de cambio. */
+export const sinCeros = (valor: string) => valor.replace(/\.?0+$/, "");
+
 /** "300.0000" → "300.00", para proponer un monto en un campo sin perder decimales. */
 export const paraCampo = (monto: string) => monto.replace(/(\.\d\d)00$/, "$1");

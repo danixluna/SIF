@@ -22,7 +22,7 @@ export default async function PaginaNuevoMovimiento({ searchParams }: { searchPa
   const inicial: MovimientoInicial | undefined = s && {
     motivo: null, motivoLibre: null, tipoDecision: null, necesidadPercibida: null, resultadoEsperado: null, destino: "", sentido: "", montoDestino: "", meses: "", tarjeta: "", reparto: null, notas: "", porCobrar: [],
     cuenta: activa(s.productoId) ?? "",
-    monto: s.importe,
+    monto: "", // Lo propone el formulario, según la moneda de la cuenta.
     categoria: s.categoriaId,
     deQuien: s.deQuien === COMPARTIDO && datos.miembros.length < 2 ? null : s.deQuien,
     contraparte: s.proveedorId,

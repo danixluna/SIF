@@ -13,7 +13,7 @@ import { opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
 import { crearCuenta } from "@/modules/productos/cuentas";
 import { guardarTipoCambio } from "@/modules/productos/tipoCambio";
 import { guardarReparto } from "@/modules/reparto/reglas";
-import { actualizarPlaneados, crearServicio, darDeBaja, detalleServicio, editarServicio, listarServicios, reactivarServicio, type DatosServicio, type FiltroServicios } from "@/modules/servicios/servicios";
+import { actualizarPlaneados, crearServicio, darDeBaja, detalleServicio, editarServicio, listarServicios, posiblesPagos, reactivarServicio, type DatosServicio, type FiltroServicios } from "@/modules/servicios/servicios";
 import { opcionesServicio } from "@/modules/servicios/vinculo";
 import { COMPARTIDO } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, listarMovimientos } from "@/modules/transacciones/consultas";
@@ -41,9 +41,9 @@ async function nuevo() {
   const cuenta = await como((db) => crearCuenta(db, p.perfilId, { nombre: "Nómina", tipoCuenta: "Efectivo", moneda: "MXN", titulares: { [p.a]: "100" }, saldoInicial: "10000", fechaSaldo: "2027-01-01" }, HOY));
   const categoriaId = await p.categoria("Alimentación");
   const datosServicio = (c: Partial<DatosServicio> = {}): DatosServicio => ({
-    nombre: "Internet", proveedor: { nombre: "Telmex" }, tipo: "Internet", importe: "549", fechaPago: "2027-01-31", periodicidad: "Mensual", productoId: cuenta, categoriaId, deQuien: p.a, necesidad: "Importante", ...c,
+    nombre: "Internet", proveedor: { nombre: "Telmex" }, tipo: "Internet", importe: "549", moneda: "MXN", fechaPago: "2027-01-31", periodicidad: "Mensual", productoId: cuenta, categoriaId, deQuien: p.a, necesidad: "Importante", ...c,
   });
-  const servicio = (c: Partial<DatosServicio> = {}) => como((db) => crearServicio(db, p.perfilId, datosServicio(c)));
+  const servicio = (c: Partial<DatosServicio> = {}) => como((db) => crearServicio(db, p.perfilId, datosServicio(c), HOY));
   const datos = (c: Partial<NuevoMovimiento> = {}): NuevoMovimiento => ({ tipo: "Gasto", productoId: cuenta, monto: "549", fecha: HOY, categoriaId, deQuien: p.a, ...c });
   const mover = async (c: Partial<NuevoMovimiento> = {}) => (await como((db) => registrarMovimiento(db, p.perfilId, datos(c), HOY))).id;
   const planear = (c: Partial<NuevoMovimiento> = {}) => mover({ planeado: true, fecha: "2027-02-15", ...c });
@@ -181,10 +181,10 @@ describe("EP-5 · servicios", () => {
     const id = await s.servicio();
     const pagado = await s.mover({ servicio: { servicioId: id, ocurrencia: "2027-01-31" } });
     const planeado = await s.planear({ fecha: "2027-02-28", servicio: { servicioId: id, ocurrencia: "2027-02-28" } });
-    await s.como((db) => editarServicio(db, s.perfilId, id, s.datosServicio({ importe: "599" })));
+    await s.como((db) => editarServicio(db, s.perfilId, id, s.datosServicio({ importe: "599" }), HOY));
     expect(await s.verServicio(id)).toMatchObject({ importe: "599.0000", desactualizados: 1 });
     expect((await s.ver(planeado)).monto).toBe("549.0000");
-    expect(await s.como((db) => actualizarPlaneados(db, s.perfilId, id))).toBe(1);
+    expect(await s.como((db) => actualizarPlaneados(db, s.perfilId, id, HOY))).toBe(1);
     expect([(await s.ver(planeado)).monto, (await s.ver(pagado)).monto]).toEqual(["599.0000", "549.0000"]);
     expect((await s.verServicio(id)).desactualizados).toBe(0);
   });
@@ -215,10 +215,78 @@ describe("EP-5 · servicios", () => {
     expect((await s.listar({ deQuien: s.b })).servicios.map((x) => x.nombre)).toEqual(["Limpieza"]);
     expect((await s.listar({ deQuien: COMPARTIDO })).servicios.map((x) => x.nombre)).toEqual(["Luz"]);
     const usd = await s.como((db) => crearCuenta(db, s.perfilId, { nombre: "Dólares", tipoCuenta: "Efectivo", moneda: "USD", titulares: { [s.a]: "100" }, saldoInicial: "0", fechaSaldo: "2027-01-01" }, HOY));
-    await s.servicio({ nombre: "Música", tipo: "Entretenimiento", importe: "10", productoId: usd });
+    await s.servicio({ nombre: "Música", tipo: "Entretenimiento", importe: "10", moneda: "USD", productoId: usd });
     expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "1600.0000" }, { moneda: "USD", mensual: "10.0000" }]);
     await s.como((db) => guardarTipoCambio(db, s.perfilId, HOY, "17.5", HOY));
     expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "1775.0000" }]);
+  });
+
+  it("CP-107 (U-8): cobra en su moneda aunque se pague con una cuenta de otra", async () => {
+    const s = await nuevo();
+    const usd = await s.como((db) => crearCuenta(db, s.perfilId, { nombre: "Dólares", tipoCuenta: "Efectivo", moneda: "USD", titulares: { [s.a]: "100" }, saldoInicial: "100", fechaSaldo: "2027-01-01" }, HOY));
+    const id = await s.servicio({ productoId: usd });
+    expect(await s.verServicio(id)).toMatchObject({ importe: "549.0000", moneda: "MXN", mensual: "549.00", producto: "Dólares" });
+    expect((await s.listar()).totales).toEqual([{ moneda: "MXN", mensual: "549.0000" }]);
+    expect(await falla(s.servicio({ nombre: "Otro", moneda: "EUR" }))).toBe("Elige en qué moneda se cobra.");
+
+    // Lo pagado es lo que salió de la cuenta; el importe del servicio no cambia.
+    await s.mover({ productoId: usd, monto: "31.02", servicio: { servicioId: id, ocurrencia: "2027-01-31" } });
+    expect(await saldo(sql, "cuenta", usd)).toBe("68.9800");
+    expect(await s.verServicio(id)).toMatchObject({ importe: "549.0000", pagos: [{ monto: "31.0200", moneda: "USD" }] });
+
+    // Lo planeado es un estimado: sin tipo de cambio no se compara ni se cambia.
+    const enUsd = await s.planear({ productoId: usd, monto: "30", fecha: "2027-02-28", servicio: { servicioId: id, ocurrencia: "2027-02-28" } });
+    const enMxn = await s.planear({ monto: "500", fecha: "2027-03-31", servicio: { servicioId: id, ocurrencia: "2027-03-31" } });
+    const actualizar = () => s.como((db) => actualizarPlaneados(db, s.perfilId, id, HOY));
+    expect(await s.verServicio(id)).toMatchObject({ desactualizados: 1, equivale: null });
+    expect(await actualizar()).toBe(1);
+    expect([(await s.ver(enUsd)).monto, (await s.ver(enMxn)).monto]).toEqual(["30.0000", "549.0000"]);
+    await s.como((db) => guardarTipoCambio(db, s.perfilId, HOY, "17.5", HOY));
+    expect(await s.verServicio(id)).toMatchObject({ desactualizados: 1, equivale: { importe: "31.37", moneda: "USD" } });
+    expect(await actualizar()).toBe(1);
+    expect([(await s.ver(enUsd)).monto, (await s.ver(enMxn)).monto]).toEqual(["31.3700", "549.0000"]);
+    expect((await s.verServicio(id)).desactualizados).toBe(0);
+    await s.cuadra();
+  });
+
+  it("CP-108 (U-9): con la fecha del último pago, el que sigue se cuenta desde ahí y se enlaza el gasto que ya existía", async () => {
+    const s = await nuevo();
+    const ultimo = { fechaPago: "2027-01-05", ultimoPago: true };
+    const telmex = { contraparte: { nombre: "Telmex" } };
+    const suyo = await s.mover({ ...telmex, fecha: "2027-01-07", monto: "530", notas: "Recibo" });
+    const igual = await s.mover({ fecha: "2027-01-10" });
+    const cerca = await s.mover({ fecha: "2027-01-05", monto: "80" });
+    const lejos = await s.mover({ fecha: "2027-01-13" });
+    await s.planear();
+    const proveedorId = (await s.ver(suyo)).fila.contraparteId!;
+    const buscar = (x = s) => x.como((db) => posiblesPagos(db, x.perfilId, "2027-01-05", proveedorId, "549"));
+    expect((await buscar()).map((p) => p.id)).toEqual([suyo, igual, cerca]);
+    expect(await buscar(await nuevo())).toEqual([]);
+
+    const antes = await s.enCuenta();
+    const id = await s.servicio({ ...ultimo, pagoId: suyo });
+    expect(await s.enCuenta()).toBe(antes);
+    expect(await s.verServicio(id)).toMatchObject({ proxima: "2027-02-05", conPagos: true, pagos: [{ id: suyo, monto: "530.0000", fecha: "2027-01-07", ocurrencia: "2027-01-05" }] });
+    expect(await s.ver(suyo)).toMatchObject({ monto: "530.0000", notas: "Recibo", fila: { necesidadPercibida: "Importante" } });
+    expect((await buscar()).map((p) => p.id)).toEqual([igual, cerca]);
+
+    // Sin enlazar tampoco se propone otra vez el que ya se pagó, aunque después venga más de uno.
+    const sin = await s.servicio({ ...ultimo, nombre: "Luz" });
+    expect(await s.verServicio(sin)).toMatchObject({ proxima: "2027-02-05", conPagos: false, pagos: [] });
+    expect((await s.proximos(sin, "2027-03-20")).slice(0, 2)).toEqual(["2027-02-05", "2027-03-05"]);
+    expect((await s.proximos(await s.servicio({ nombre: "Renta", fechaPago: "2026-12-31", ultimoPago: true }))).slice(0, 2)).toEqual(["2027-01-31", "2027-02-28"]);
+    // Al editar se puede enlazar después; sin decir cuál es, la fecha sigue siendo la de uno ya pagado.
+    const editar = (c: Partial<DatosServicio>) => s.como((db) => editarServicio(db, s.perfilId, sin, s.datosServicio({ nombre: "Luz", fechaPago: "2027-01-05", ...c }), HOY));
+    await editar({ importe: "600" });
+    expect((await s.proximos(sin))[0]).toBe("2027-02-05");
+    await editar({ ...ultimo, pagoId: lejos });
+    expect((await s.verServicio(sin)).pagos).toMatchObject([{ id: lejos }]);
+
+    for (const pagoId of [suyo, "no"]) expect(await falla(s.servicio({ ...ultimo, nombre: "Agua", pagoId }))).toMatch(/ya no se puede enlazar/);
+    expect(await falla(s.servicio({ nombre: "Agua", fechaPago: "2027-01-21", ultimoPago: true }))).not.toBeNull();
+    const otro = await nuevo();
+    expect(await falla(otro.servicio({ ...ultimo, pagoId: cerca }))).toMatch(/ya no se puede enlazar/);
+    await s.cuadra();
   });
 
   it("CP-82: corregir el pago de un servicio conserva su vínculo y sus etiquetas", async () => {

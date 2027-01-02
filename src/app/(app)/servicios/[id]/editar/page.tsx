@@ -30,6 +30,7 @@ export default async function PaginaServicioEditar({ params }: { params: Promise
         <p className="text-muted-foreground">Lo que ya pagaste no cambia.</p>
       </div>
       <FormularioServicio
+        hoy={hoy()}
         accion={editar.bind(null, id)}
         datos={{ productos, categorias, miembros, contrapartes }}
         tiposContraparte={opciones(TIPOS_CONTRAPARTE)}
@@ -38,7 +39,10 @@ export default async function PaginaServicioEditar({ params }: { params: Promise
           proveedor: fila.proveedorId,
           tipo: fila.tipo,
           importe: paraCampo(fila.importeActual),
+          moneda: fila.moneda,
           fechaPago: fila.fechaPago,
+          ultimoPago: fila.fechaPagoHecha,
+          conPagos: datos.s.conPagos,
           periodicidad: fila.periodicidad,
           // Lo que ya no está activo queda por elegir.
           producto: productos.find((x) => x.id === fila.productoId)?.id ?? "",

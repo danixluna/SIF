@@ -7,7 +7,8 @@ import { Formulario } from "@/components/formulario";
 import { Seleccion } from "@/components/seleccion";
 import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import type { Accion } from "@/lib/formularios";
-import { CONTRATOS, METODOS_PAGO, PERIODICIDADES, TIPOS_SERVICIO } from "@/modules/servicios/catalogos";
+import { FechaDelPago } from "./fecha-del-pago";
+import { CONTRATOS, METODOS_PAGO, MONEDAS, PERIODICIDADES, TIPOS_SERVICIO } from "@/modules/servicios/catalogos";
 import { COMPARTIDO, NECESIDADES, opciones } from "@/modules/transacciones/catalogos";
 import type { OpcionesMovimiento } from "@/modules/transacciones/consultas";
 
@@ -17,7 +18,11 @@ export interface ServicioInicial {
   proveedor: string;
   tipo: string;
   importe: string;
+  moneda: string;
   fechaPago: string;
+  ultimoPago: boolean;
+  /** Ya tiene pagos: la fecha solo dice desde dónde se cuentan. */
+  conPagos: boolean;
   periodicidad: string;
   producto: string;
   categoria: string;
@@ -40,7 +45,9 @@ export function FormularioServicio({
   inicial,
   datos,
   tiposContraparte,
+  hoy,
 }: {
+  hoy: string;
   accion: Accion;
   inicial?: ServicioInicial;
   datos: Pick<OpcionesMovimiento, "productos" | "categorias" | "miembros" | "contrapartes">;
@@ -48,11 +55,12 @@ export function FormularioServicio({
 }) {
   const [nuevas, setNuevas] = useState<Nuevas>({});
   const [producto, setProducto] = useState(inicial?.producto ?? "");
+  const [moneda, setMoneda] = useState(inicial?.moneda ?? "MXN");
   const [contrato, setContrato] = useState(inicial?.contrato ?? "Indeterminado");
   const [penalizable, setPenalizable] = useState(inicial?.penalizable ?? false);
   const { productos, miembros } = datos;
   const categorias = datos.categorias.filter((c) => c.aplica.includes("Gasto"));
-  const moneda = productos.find((p) => p.id === producto)?.moneda ?? "MXN";
+  const deOtra = productos.find((p) => p.id === producto && p.moneda !== moneda);
   return (
     <Formulario accion={accion} boton={inicial ? "Guardar cambios" : "Crear servicio"}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -62,9 +70,14 @@ export function FormularioServicio({
       <SelectorContraparte prefijo="proveedor" etiqueta="A quién se le paga" contrapartes={datos.contrapartes} tipos={[...tiposContraparte].sort(([a], [b]) => Number(b === "Empresa") - Number(a === "Empresa"))} inicial={inicial?.proveedor} nuevas={nuevas} setNuevas={setNuevas} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo id="importe" etiqueta={`Cuánto se paga cada vez (${moneda})`} ayuda="Si varía, pon lo que sueles pagar." inputMode="decimal" autoComplete="off" defaultValue={inicial?.importe} required />
+        <Seleccion id="moneda" etiqueta="En qué moneda se cobra" opciones={Object.entries(MONEDAS)} value={moneda} onChange={(e) => setMoneda(e.target.value)} />
         <Seleccion id="periodicidad" etiqueta="Cada cuándo" opciones={Object.entries(PERIODICIDADES)} defaultValue={inicial?.periodicidad ?? "Mensual"} />
-        <Campo id="fecha_pago" etiqueta="Fecha de uno de sus pagos" ayuda="El siguiente, por ejemplo. Los demás se cuentan desde ahí." type="date" defaultValue={inicial?.fechaPago} required />
-        <Seleccion id="producto" etiqueta="Con qué se paga (opcional)" opciones={productos.map((p) => [p.id, `${p.nombre}${p.moneda === "USD" ? " (USD)" : ""}`])} vacia="Cambia o aún no sé" value={producto} onChange={(e) => setProducto(e.target.value)} />
+        {inicial?.conPagos ? (
+          <Campo id="fecha_pago" etiqueta="Fecha de uno de sus pagos" ayuda="Los demás se cuentan desde ahí." type="date" defaultValue={inicial.fechaPago} required />
+        ) : (
+          <FechaDelPago hoy={hoy} inicial={inicial && { fecha: inicial.fechaPago, ultimo: inicial.ultimoPago }} />
+        )}
+        <Seleccion id="producto" etiqueta="Con qué se paga (opcional)" ayuda={deOtra && `En cada pago anotas cuánto salió de ${deOtra.nombre} en ${deOtra.moneda}.`} opciones={productos.map((p) => [p.id, `${p.nombre}${p.moneda === "USD" ? " (USD)" : ""}`])} vacia="Cambia o aún no sé" value={producto} onChange={(e) => setProducto(e.target.value)} />
         <Seleccion id="metodo" etiqueta="Cómo se paga (opcional)" opciones={Object.entries(METODOS_PAGO)} vacia="Sin elegir" defaultValue={inicial?.metodo ?? ""} />
         <Seleccion id="categoria" etiqueta="Categoría de sus gastos" opciones={categorias.map((c) => [c.id, c.nombre])} vacia="La elijo en cada pago" defaultValue={inicial ? inicial.categoria : (categorias.find((c) => c.clave === "servicios" && !c.nombre.includes(" › "))?.id ?? "")} />
         {miembros.length > 1 ? (

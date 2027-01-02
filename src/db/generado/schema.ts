@@ -452,6 +452,8 @@ export const servicio = pgTable("servicio", {
 	estado: estadoRegistro().default('Activo').notNull(),
 	productoId: uuid("producto_id"),
 	categoriaId: uuid("categoria_id"),
+	moneda: moneda().default('MXN').notNull(),
+	fechaPagoHecha: boolean("fecha_pago_hecha").default(false).notNull(),
 });
 
 export const snapshotApartadoDetalle = pgTable("snapshot_apartado_detalle", {

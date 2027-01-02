@@ -11,7 +11,7 @@ import { SelectorServicio } from "@/components/selector-servicio";
 import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
-import { esNegativo, formatearMonto, mensualidadDe, montoONada, restarMontos, sinSigno, type Moneda } from "@/lib/dinero";
+import { esNegativo, estimarEnOtra, formatearMonto, mensualidadDe, montoONada, pesosPorDolar, restarMontos, sinCeros, sinSigno, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 import { aceptaCategoria, COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
@@ -50,6 +50,10 @@ export interface MovimientoInicial extends ContextoInicial {
   contraparte: string | null;
   notas: string;
   porCobrar: { de: string; contraparte: string; monto: string; fecha: string; notas: string }[];
+  /** La de `monto`, si ya estaba anotado. */
+  moneda?: Moneda;
+  /** Si ya paga un servicio, lo que cobra hoy en cada pago. */
+  cobro?: { importe: string; moneda: Moneda };
   servicio?: string;
   ocurrencia?: string;
   /** Si ya paga un servicio, su necesidad. */
@@ -155,7 +159,8 @@ function Campos({
   const [categoria, setCategoria] = useState(inicial?.categoria ?? null);
   const [tarjeta, setTarjeta] = useState(inicial?.tarjeta ?? "");
   const [deQuien, setDeQuien] = useState(inicial?.deQuien ?? null);
-  const [monto, setMonto] = useState(inicial?.monto ?? "");
+  /** Lo que escribió la persona; null mientras se queda con lo propuesto. */
+  const [escrito, setMonto] = useState<string | null>(null);
   const [montoDestino, setMontoDestino] = useState(inicial?.montoDestino ?? "");
   const [meses, setMeses] = useState(inicial?.meses ?? "");
   const [servicio, setServicio] = useState(inicial?.servicio ?? "");
@@ -187,23 +192,46 @@ function Campos({
     const s = datos.servicios.find((x) => x.id === id);
     setOcurrencia(s?.proximos[0] ?? "");
     if (!s) return;
-    if (!monto) setMonto(s.importe);
+    if (!escrito) setMonto(null);
     if (s.categoriaId) setCategoria(s.categoriaId);
     if (!cuenta && s.productoId && productos.some((p) => p.id === s.productoId)) setCuenta(s.productoId);
     if (deQuien === null && (s.deQuien === COMPARTIDO ? miembros.length > 1 : miembros.some((m) => m.id === s.deQuien))) setDeQuien(s.deQuien);
     if (planeado && s.proximos[0]) setFecha(s.proximos[0] < hoy ? hoy : s.proximos[0]);
   };
   const conServicio = tipo === "Gasto" && !existente && datos.servicios.length > 0;
-  const heredada = conServicio ? datos.servicios.find((s) => s.id === servicio)?.necesidad : inicial?.heredada;
+  const elegido = conServicio ? datos.servicios.find((s) => s.id === servicio) : undefined;
+  const heredada = conServicio ? elegido?.necesidad : inicial?.heredada;
+
+  // U-8: el servicio cobra en su moneda. Si la cuenta es de otra, lo planeado es un estimado y lo pagado se captura.
+  const cobro = elegido ?? (modo === "cambiar" || modo === "confirmar" ? inicial?.cobro : undefined);
+  const moneda = origen?.moneda ?? cobro?.moneda ?? "MXN";
+  const deOtra = cobro !== undefined && cobro.moneda !== moneda;
+  const estimado = deOtra && datos.tipoCambio ? estimarEnOtra(cobro.importe, cobro.moneda, datos.tipoCambio.mxnPorUsd) : null;
+  const propuesto = () => {
+    if (!cobro) return inicial?.monto ?? "";
+    if (existente && inicial?.moneda === moneda && !(modo === "confirmar" && deOtra)) return inicial.monto;
+    return deOtra ? ((planeado && estimado) || "") : cobro.importe;
+  };
+  const monto = escrito ?? propuesto();
 
   const yaContado = !planeado && [origen, llega].find((p) => p?.ultimoAjuste && fecha < p.ultimoAjuste && (modo !== "corregir" || (p.id !== inicial?.cuenta && p.id !== inicial?.destino)));
   const lista = (ps: Producto[]) => ps.map((p): [string, string] => [p.id, nombre(p)]);
-  const moneda = origen?.moneda ?? "MXN";
   const total = montoONada(monto);
   const deben = tipo === "Gasto" && !planeado ? deudas.map((d) => montoONada(d.monto)) : [];
   const hogar = total && deben.every((d) => d !== null) ? restarMontos(total, deben as string[]) : null;
   const cuantos = /^\d{1,2}$/.test(meses) ? Number(meses) : 0;
   const entreMonedas = tipo === "Transferencia" && origen && llega && origen.moneda !== llega.moneda;
+
+  const ayudaServicio = () => {
+    if (!deOtra) return undefined;
+    const cobra = formatearMonto(cobro.importe, cobro.moneda);
+    if (planeado)
+      return datos.tipoCambio
+        ? `El servicio cobra ${cobra}. Esto es un estimado, a ${sinCeros(datos.tipoCambio.mxnPorUsd)} pesos por dólar.`
+        : `El servicio cobra ${cobra}. Pon un estimado; si capturas un tipo de cambio en Cuentas, SIF lo calcula.`;
+    const tasa = total && (conServicio ? ocurrencia : true) && (moneda === "USD" ? pesosPorDolar(cobro.importe, total) : pesosPorDolar(total, cobro.importe));
+    return tasa ? `Si el servicio cobró ${cobra}, el dólar salió a ${tasa} pesos.` : `El servicio cobra ${cobra}. Pon lo que salió de la cuenta${estimado ? `, cerca de ${formatearMonto(estimado, moneda)}` : ""}.`;
+  };
 
   const pago = montoONada(entreMonedas ? montoDestino : monto);
 
@@ -237,7 +265,7 @@ function Campos({
             defaultValue={inicial?.sentido}
           />
         )}
-        <Campo id="monto" etiqueta={`${planeado ? "Cuánto esperas" : entreMonedas ? "Cuánto salió" : "Monto"} (${moneda})`} inputMode="decimal" autoComplete="off" value={monto} onChange={(e) => setMonto(e.target.value)} required />
+        <Campo id="monto" etiqueta={`${planeado ? "Cuánto esperas" : entreMonedas || deOtra ? "Cuánto salió" : "Monto"} (${moneda})`} ayuda={ayudaServicio()} inputMode="decimal" autoComplete="off" value={monto} onChange={(e) => setMonto(e.target.value)} required />
         {entreMonedas && !planeado && (
           <Campo id="monto_destino" etiqueta={`Cuánto llegó (${llega.moneda})`} ayuda="El tipo de cambio se calcula con los dos montos." inputMode="decimal" autoComplete="off" value={montoDestino} onChange={(e) => setMontoDestino(e.target.value)} required />
         )}
