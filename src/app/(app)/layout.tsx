@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { salir } from "../entrar/acciones";
+import { AvisosTarjetas } from "./avisos-tarjetas";
 import { Navegacion } from "./navegacion";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </form>
         </div>
       </header>
-      <main className="mx-auto grid max-w-3xl gap-8 px-4 py-8">{children}</main>
+      <main className="mx-auto grid max-w-3xl gap-8 px-4 py-8">
+        <Suspense>
+          <AvisosTarjetas />
+        </Suspense>
+        {children}
+      </main>
     </>
   );
 }

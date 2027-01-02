@@ -10,20 +10,13 @@ import { conPerfil, type Perfil } from "@/lib/sesion";
 import { crearApartado, moverDinero, renombrarApartado } from "@/modules/productos/apartados";
 import { configurarRendimiento, crearCuenta, desactivarProducto, editarCuenta, reactivarProducto } from "@/modules/productos/cuentas";
 import { cuadrarSaldo } from "@/modules/productos/cuadrar";
-import { agregarInstitucion } from "@/modules/productos/instituciones";
 import { guardarTipoCambio } from "@/modules/productos/tipoCambio";
-import { INSTITUCION_NUEVA } from "./constantes";
+import { leerInstitucion } from "./datos";
 
 async function guardar(fn: (db: Db, perfil: Perfil) => Promise<string | void>, listo?: string): Promise<EstadoFormulario> {
   const resultado = await intentar(() => conPerfil(fn), listo);
-  revalidatePath("/cuentas", "layout");
+  revalidatePath("/", "layout");
   return resultado;
-}
-
-/** La elegida, o la que se agrega en el mismo formulario (HU-10). */
-async function leerInstitucion(db: Db, datos: FormData): Promise<string> {
-  const id = texto(datos, "institucion");
-  return id === INSTITUCION_NUEVA ? agregarInstitucion(db, texto(datos, "institucion_nombre"), texto(datos, "institucion_tipo")) : id;
 }
 
 export async function crear(_: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {
@@ -70,7 +63,7 @@ export async function guardarRendimiento(id: string, _: EstadoFormulario, datos:
   );
 }
 
-/** HU-03, para una cuenta o un apartado. */
+/** HU-03, para una cuenta, un apartado o una inversión. */
 export async function desactivar(id: string) {
   return guardar((db, p) => desactivarProducto(db, p.id, id));
 }

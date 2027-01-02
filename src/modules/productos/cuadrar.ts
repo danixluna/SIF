@@ -17,11 +17,11 @@ export interface Cuadre {
 /**
  * Compara el saldo real con el que SIF tenía al final de esa fecha: lo registrado después no cuenta como diferencia.
  * Devuelve la diferencia, o null si ya cuadraba (no se registra nada).
- * Las deudas llegan con EP-4 y las inversiones se valúan con EP-3 HU-09.
+ * En una deuda, un saldo negativo es a favor. Una inversión se valúa igual (EP-3 HU-09, inversiones.ts).
  */
 export async function cuadrarSaldo(db: Db, perfilId: string, productoId: string, datos: Cuadre, hoy: string): Promise<{ diferencia: string; moneda: Moneda } | null> {
-  const p = await obtenerProducto(db, perfilId, productoId, ["Cuenta", "Apartado"]);
-  const real = leerMonto(datos.saldoReal, "el saldo real", { negativo: p.tipoProducto === "Cuenta" });
+  const p = await obtenerProducto(db, perfilId, productoId, ["Cuenta", "Apartado", "Inversion", "Deuda"]);
+  const real = leerMonto(datos.saldoReal, p.tipoProducto === "Inversion" ? "el valor" : "el saldo real", { negativo: p.tipoProducto === "Cuenta" || p.tipoProducto === "Deuda" });
   const fechaReal = exigirFechaPasada(datos.fecha, hoy);
   const notas = obligatorio(datos.nota, "la nota que explica el ajuste", 500);
 

@@ -36,7 +36,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Una transferencia solo se revierte con la transferencia invertida** (0015, `SIFR4`), también entre cuentas de la misma moneda. Un Ajuste toca una sola cuenta: el tope de I-1 la daría por revertida y la otra cuenta quedaría mal. En general, una reversión usa los productos de la original en sentido contrario.
 
-9. **Signo de un Ajuste en una deuda: el código no coincide con los documentos.** RT-02 y el Domain dicen que un Ajuste con la deuda como **destino** sube lo que se debe; `sif.deltas_transaccion` (0009) hace lo contrario, igual que en un pago. Hoy no afecta a nadie, porque aún no se pueden registrar deudas. Propuesta: seguir los documentos, con una migración antes de la primera deuda (Sprint 3). Esa migración también debe adaptar `SIFR4` (0015), que pide que la reversión de un Ajuste invierta los productos.
+9. **Signo de un Ajuste en una deuda (resuelto en 0017, falta el visto bueno de Luna):** se sigue a RT-02 y al Domain. Un Ajuste con la deuda como **destino** sube lo que se debe y como **origen** lo baja. Hasta 0016 el código hacía lo contrario, pero no había deudas registradas; si las hubiera con ajustes, la migración se detiene. Por lo mismo, un Ajuste que deshace una compra o una devolución de una deuda va del **mismo** lado que ella (`SIFR4`); en todo lo demás, del contrario.
 10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
 12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
@@ -82,10 +82,27 @@ Aún dicen lo anterior; cada uno necesita una versión nueva: `Domain_v0.22` (Re
 - Revertir y corregir un movimiento (EP-10 HU-10 y HU-12) se adelantaron del Sprint 4. Falta lo que depende de otras épicas: capital de una inversión y signo de un Ajuste en una deuda (Sprint 3), y `CorteAsignado` de una reversión por Ajuste (Sprint 6).
 - Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Movimientos planeados: con la primera que los genere.
 
-### Qué quedó para después de EP-2 y EP-3
+### Sprint 3: deudas, tarjetas de crédito e inversiones (EP-4 y EP-3 HU-08 y HU-09; 0017)
 
-- Tarjetas de crédito y adicionales: la regla ya existe, pero cargan a una deuda, que se da de alta en EP-4 (Sprint 3).
+También por confirmar. Donde los documentos no dicen cómo, se eligió esto:
+
+44. **Cuándo se crea un estado de cuenta (EP-4 HU-09):** el mismo día del corte, al abrir la app. Si se registra algo más ese día y sigue Estimado, se recalcula.
+45. **Primer estado de cuenta (D8, CP-68):** el del corte que sigue al primer movimiento. Si el saldo inicial se captura con la fecha del último corte, ese estado de cuenta se crea de inmediato; el formulario lo propone.
+46. **Avisos (HU-11):** solo dentro de la app, en todas las pantallas, porque no hay correo ni proceso diario. Cada uno se registra una vez; el de 3 días antes sale la primera vez que se abre la app entre ese día y la víspera. El mensaje se ve hasta que se cubre el mínimo o llega el siguiente corte. Solo cuenta el último estado de cuenta de cada tarjeta.
+47. **Reaviso (CP-71):** si en el mismo paso se deshace un pago y se registra el correcto, no hay aviso.
+48. **Costo del crédito (P1-07):** en una tarjeta de crédito no se muestra, porque no tiene un monto original; en su lugar va la suma de intereses y comisiones registrados. Una disposición posterior (Transferencia que sale de la deuda) cuenta como dinero recibido.
+49. **Confirmar otra vez un estado de cuenta (HU-10)** solo cambia lo que dijo el banco, no el saldo al corte guardado.
+50. **Movimiento corregido de un periodo ya cerrado:** la reversión lleva la fecha de hoy (punto 32), así que en el saldo de aquel corte siguen los dos, el equivocado y el correcto. Si no cuadra con el banco, se ajusta.
+51. **Tarjeta de crédito en ceros:** queda Liquidada (P-04), pero se sigue mostrando entre las activas y su nombre no se puede repetir.
+52. **Categoría base "Intereses"**, subcategoría de Comisiones, con clave `intereses`: de ahí salen los intereses del periodo. A los perfiles que ya tenían una con ese nombre se les conserva.
+53. **Capital de una inversión al deshacer una venta (P1-13):** regresa exactamente lo que la venta quitó, que se guarda en `transaccion.capital_retirado`. El capital capturado en "ya la tenía" no se edita después.
+54. **Valuar una inversión (EP-3 HU-09):** no se acepta una fecha anterior a la última valuación. Si vale lo mismo, solo avanza la fecha.
+55. **Liquidez y riesgo de una inversión (punto 2):** se proponen Inmediata, En unos días, Hasta que venza y Difícil de vender; y Bajo, Medio y Alto. Son opcionales.
+
+### Qué quedó para después de EP-2, EP-3 y EP-4
+
 - Recalcular el corte abierto al corregir titulares: cuando existan los cortes (EP-12).
+- El pago mínimo en el presupuesto: con EP-9.
 
 ## Qué falta del Sprint 0
 

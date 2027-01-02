@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { Campo } from "@/components/campo";
+import { Casilla } from "@/components/casilla";
 import { Formulario } from "@/components/formulario";
 import { Seleccion } from "@/components/seleccion";
 import { RepartoMovimiento, type RepartoInicial } from "@/components/reparto-movimiento";
 import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
-import { esNegativo, formatearMonto, montoONada, restarMontos, type Moneda } from "@/lib/dinero";
+import { esNegativo, formatearMonto, montoONada, restarMontos, sinSigno, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 import { COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
@@ -42,6 +43,8 @@ export interface MovimientoInicial extends ContextoInicial {
 }
 
 interface Propiedades {
+  /** A dónde llega, si se abre desde una deuda o una inversión. */
+  destinoInicial?: string;
   inicial?: MovimientoInicial;
   datos: Datos;
   tiposContraparte: [string, string][];
@@ -88,6 +91,7 @@ export function FormularioMovimiento({
 
 function Campos({
   inicial,
+  destinoInicial,
   datos,
   tiposContraparte,
   hoy,
@@ -97,11 +101,12 @@ function Campos({
   fecha,
   setFecha,
 }: Propiedades & { tipo: Tipo; cuenta: string; setCuenta: (v: string) => void; fecha: string; setFecha: (v: string) => void }) {
-  const [destino, setDestino] = useState(inicial?.destino ?? "");
+  const [destino, setDestino] = useState(inicial?.destino ?? destinoInicial ?? "");
   const [categoria, setCategoria] = useState(inicial?.categoria ?? null);
   const [tarjeta, setTarjeta] = useState(inicial?.tarjeta ?? "");
   const [deQuien, setDeQuien] = useState(inicial?.deQuien ?? null);
   const [monto, setMonto] = useState(inicial?.monto ?? "");
+  const [montoDestino, setMontoDestino] = useState(inicial?.montoDestino ?? "");
   const [nuevas, setNuevas] = useState<Nuevas>({});
   const [deudas, setDeudas] = useState<Deuda[]>(() => (inicial?.porCobrar ?? []).map((x, i) => ({ n: i + 1, monto: x.monto, inicial: x })));
 
@@ -128,6 +133,8 @@ function Campos({
   const hogar = total && deben.every((d) => d !== null) ? restarMontos(total, deben as string[]) : null;
   const entreMonedas = tipo === "Transferencia" && origen && llega && origen.moneda !== llega.moneda;
 
+  const pago = montoONada(entreMonedas ? montoDestino : monto);
+
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -152,15 +159,15 @@ function Campos({
             id="sentido"
             etiqueta="El saldo"
             opciones={[
-              ["baja", "Baja"],
-              ["sube", "Sube"],
+              ["baja", origen?.tipo === "Deuda" ? "Baja (se debe menos)" : "Baja"],
+              ["sube", origen?.tipo === "Deuda" ? "Sube (se debe más)" : "Sube"],
             ]}
             defaultValue={inicial?.sentido}
           />
         )}
         <Campo id="monto" etiqueta={`${entreMonedas ? "Cuánto salió" : "Monto"} (${moneda})`} inputMode="decimal" autoComplete="off" value={monto} onChange={(e) => setMonto(e.target.value)} required />
         {entreMonedas && (
-          <Campo id="monto_destino" etiqueta={`Cuánto llegó (${llega.moneda})`} ayuda="El tipo de cambio se calcula con los dos montos." inputMode="decimal" autoComplete="off" defaultValue={inicial?.montoDestino} required />
+          <Campo id="monto_destino" etiqueta={`Cuánto llegó (${llega.moneda})`} ayuda="El tipo de cambio se calcula con los dos montos." inputMode="decimal" autoComplete="off" value={montoDestino} onChange={(e) => setMontoDestino(e.target.value)} required />
         )}
         <Campo id="fecha" etiqueta="Cuándo" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
         {tipo !== "Ajuste" && (
@@ -172,6 +179,7 @@ function Campos({
           El saldo de {yaContado.nombre} se capturó o se cuadró el {fechaLarga(yaContado.ultimoAjuste!)}. Si ese saldo ya incluía este movimiento, {inicial ? "aquí se contaría dos veces: después cuadra esa cuenta." : "no lo registres: se contaría dos veces."}
         </p>
       )}
+      {tipo === "Transferencia" && llega?.tipo === "Deuda" && !inicial && pago && <PagoDeuda deuda={llega} pago={pago} />}
       {tipo === "Ajuste" ? (
         <Campo id="notas" etiqueta="Nota" ayuda="Por qué hacía falta. Un ajuste corrige el saldo y no cuenta como ingreso ni como gasto." maxLength={1000} defaultValue={inicial?.notas} required />
       ) : (
@@ -228,6 +236,33 @@ function Campos({
             </div>
           </details>
         </>
+      )}
+    </div>
+  );
+}
+
+/** EP-4 HU-03: lo que se debe antes y después del pago. Pagar de más se confirma (P-04). */
+function PagoDeuda({ deuda, pago }: { deuda: Producto; pago: string }) {
+  const queda = restarMontos(deuda.saldo, [pago]);
+  const cuanto = (m: string) => `${formatearMonto(sinSigno(m), deuda.moneda)}${esNegativo(m) ? " a favor" : ""}`;
+  return (
+    <div className="grid gap-2 rounded-md border px-3 py-2 text-sm">
+      <dl className="grid gap-1">
+        {[
+          ["Se debe", cuanto(deuda.saldo)],
+          ["Este pago", formatearMonto(pago, deuda.moneda)],
+          ["Queda", cuanto(queda)],
+        ].map(([nombre, valor]) => (
+          <div key={nombre} className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">{nombre}</dt>
+            <dd className="tabular-nums">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {esNegativo(queda) && (
+        <Casilla name="sobrepago" required>
+          Pagué de más a propósito: quiero dejar saldo a favor.
+        </Casilla>
       )}
     </div>
   );

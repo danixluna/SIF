@@ -7,7 +7,8 @@ export const PERSONA = { id: "11111111-1111-4111-8111-111111111111", correo: "lu
 export const OTRA_PERSONA = { id: "22222222-2222-4222-8222-222222222222", correo: "alex@prueba.local", contrasena: "prueba-e2e" };
 export const TERCERA_PERSONA = { id: "33333333-3333-4333-8333-333333333333", correo: "sam@prueba.local", contrasena: "prueba-e2e" };
 export const CUARTA_PERSONA = { id: "44444444-4444-4444-8444-444444444444", correo: "pau@prueba.local", contrasena: "prueba-e2e" };
-export const PERSONAS = [PERSONA, OTRA_PERSONA, TERCERA_PERSONA, CUARTA_PERSONA];
+export const QUINTA_PERSONA = { id: "55555555-5555-4555-8555-555555555555", correo: "ale@prueba.local", contrasena: "prueba-e2e" };
+export const PERSONAS = [PERSONA, OTRA_PERSONA, TERCERA_PERSONA, CUARTA_PERSONA, QUINTA_PERSONA];
 
 export function urlBase(nombre = BASE): string {
   const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres");

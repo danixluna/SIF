@@ -10,7 +10,7 @@ import { Seleccion } from "@/components/seleccion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { esCero, formatearMonto } from "@/lib/dinero";
+import { esCero, esNegativo, formatearMonto, sinSigno } from "@/lib/dinero";
 import { fechaCorta, fechaHora, fechaLarga } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { nombreEstado } from "@/modules/reparto/porCobrar";
@@ -165,13 +165,17 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
           )}
         </Seccion>
       )}
+      {fila.soloReferencia && <p className="text-sm text-muted-foreground">Solo es una referencia: ya estaba incluido en el saldo inicial de la deuda y no cambió ningún saldo.</p>}
       {m.efectos.length > 0 && (
         <Seccion titulo="Cómo cambió tus saldos">
           <ul className="grid gap-1">
             {m.efectos.map((e) => (
               <li key={e.nombre} className="flex justify-between gap-3">
-                <span className="min-w-0 break-words">{e.nombre}</span>
-                <Monto valor={e.cambio} moneda={e.moneda} />
+                <span className="min-w-0 break-words">
+                  {e.nombre}
+                  {e.deuda && <span className="text-sm text-muted-foreground"> · se debe {esNegativo(e.cambio) ? "menos" : "más"}</span>}
+                </span>
+                <Monto valor={e.deuda ? sinSigno(e.cambio) : e.cambio} moneda={e.moneda} />
               </li>
             ))}
           </ul>

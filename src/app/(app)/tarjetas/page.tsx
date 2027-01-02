@@ -44,7 +44,7 @@ export default async function PaginaTarjetas({ searchParams }: { searchParams: P
           />
         ) : (
           <p>
-            Primero registra la cuenta a la que carga. <Enlace href="/cuentas/nueva">Nueva cuenta</Enlace>
+            Primero registra la cuenta a la que carga. <Enlace href="/cuentas/nueva">Nueva cuenta</Enlace> o, si es de crédito, <Enlace href="/deudas/nueva">nueva deuda</Enlace>.
           </p>
         )}
       </Seccion>

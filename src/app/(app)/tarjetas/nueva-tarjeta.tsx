@@ -23,7 +23,7 @@ export function NuevaTarjeta({
   cuentaInicial?: string;
 }) {
   const disponibles = tipos.filter(([t]) => productos.some((p) => p.credito === (t !== "Debito")));
-  const [tipo, setTipo] = useState(disponibles[0]?.[0] ?? "Debito");
+  const [tipo, setTipo] = useState((productos.find((p) => p.id === cuentaInicial)?.credito && disponibles.find(([t]) => t !== "Debito")?.[0]) || (disponibles[0]?.[0] ?? "Debito"));
   return (
     <Formulario accion={registrar} boton="Registrar tarjeta" limpiar alGuardar={() => setTipo(disponibles[0]![0])}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -40,7 +40,7 @@ export function NuevaTarjeta({
       </div>
       <p className="text-xs text-muted-foreground">
         SIF nunca pide el número completo, el vencimiento ni el código de seguridad.
-        {!productos.some((p) => p.credito) && " Las tarjetas de crédito se podrán registrar cuando SIF lleve deudas."}
+        {!productos.some((p) => p.credito) && " Para registrar una de crédito, primero da de alta su deuda en Deudas."}
       </p>
     </Formulario>
   );

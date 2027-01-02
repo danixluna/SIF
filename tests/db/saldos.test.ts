@@ -84,7 +84,7 @@ describe("Saldos por tipo de transacción", () => {
       await tx`INSERT INTO deuda (id, perfil_id, contraparte_id, nombre, tipo, monto_original) VALUES (${d}, ${p.perfilId}, ${k!.id}, 'Préstamo', 'Familiar', 5000)`;
       await tx`INSERT INTO producto_titular (producto_id, miembro_id, perfil_id, porcentaje) VALUES (${d}, ${p.a}, ${p.perfilId}, 100)`;
     });
-    await ajuste(d, "5000", false); // el saldo inicial de una deuda: Ajuste con la deuda como origen
+    await ajuste(d, "5000"); // el saldo inicial de una deuda: Ajuste con la deuda como destino (RT-02)
     expect(await saldo(sql, "deuda", d)).toBe("5000.0000");
     await insertarTx(sql, p, { tipo: "Transferencia", origen: c, destino: d, monto: "5000", categoriaId: await p.categoria("Deuda") });
     expect(await saldo(sql, "deuda", d)).toBe("0.0000");

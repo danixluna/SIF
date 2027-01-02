@@ -5,7 +5,7 @@
  * los vínculos los cuida la base (0006 y 0015).
  */
 import { and, eq, sql } from "drizzle-orm";
-import { categoria, transaccion } from "@/db/generado/schema";
+import { categoria, deuda, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { aEntero, esCero, formatearMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
@@ -108,16 +108,20 @@ interface Reversion {
   notas: string | null;
 }
 
-/** Registra la reversión: los mismos productos en sentido contrario, con lo que hereda de la original (RT-02). */
+/**
+ * Registra la reversión: los mismos productos en sentido contrario, con lo que hereda de la original (RT-02). Un Ajuste que
+ * deshace un Gasto o un Ingreso de una deuda va del mismo lado, porque ahí origen baja y destino sube lo que se debe.
+ */
 async function revertir(db: Db, perfilId: string, { fila: o }: PorRevertir, r: Reversion): Promise<string> {
   const tipo = o.tipo === "Transferencia" ? "Transferencia" : r.caso === "error" || o.tipo === "Ajuste" ? "Ajuste" : o.tipo === "Gasto" ? "Ingreso" : "Gasto";
+  const mismoLado = tipo === "Ajuste" && o.tipo !== "Ajuste" && (await db.$count(deuda, and(eq(deuda.perfilId, perfilId), eq(deuda.id, (o.productoOrigenId ?? o.productoDestinoId)!)))) > 0;
   const fila: NuevaTransaccion = {
     perfilId,
     estadoTransaccion: "Confirmada",
     tipo,
     moneda: o.moneda,
-    productoOrigenId: o.productoDestinoId,
-    productoDestinoId: o.productoOrigenId,
+    productoOrigenId: mismoLado ? o.productoOrigenId : o.productoDestinoId,
+    productoDestinoId: mismoLado ? o.productoDestinoId : o.productoOrigenId,
     montoReal: r.monto,
     fechaReal: r.fecha,
     soloReferencia: o.soloReferencia,

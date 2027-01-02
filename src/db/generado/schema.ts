@@ -557,6 +557,7 @@ export const transaccion = pgTable("transaccion", {
 	necesidadPercibida: necesidad("necesidad_percibida"),
 	resultadoEsperado: resultadoEsperado("resultado_esperado"),
 	notas: text(),
+	capitalRetirado: numeric("capital_retirado", { precision: 19, scale:  4 }),
 });
 
 export const transaccionEtiqueta = pgTable("transaccion_etiqueta", {
@@ -584,6 +585,20 @@ export const vwCuentaSaldoDisponible = pgView("vw_cuenta_saldo_disponible", {	pe
 	saldoActual: numeric("saldo_actual", { precision: 19, scale:  4 }),
 	saldoApartados: numeric("saldo_apartados"),
 	saldoDisponible: numeric("saldo_disponible"),
+}).existing();
+
+export const vwDeudaCosto = pgView("vw_deuda_costo", {	perfilId: uuid("perfil_id"),
+	deudaId: uuid("deuda_id"),
+	pagosNetos: numeric("pagos_netos", { precision: 19, scale:  4 }),
+	costo: numeric({ precision: 19, scale:  4 }),
+}).existing();
+
+export const vwEstadoCuentaTarjetaPago = pgView("vw_estado_cuenta_tarjeta_pago", {	perfilId: uuid("perfil_id"),
+	estadoCuentaTarjetaId: uuid("estado_cuenta_tarjeta_id"),
+	deudaId: uuid("deuda_id"),
+	pagado: numeric({ precision: 19, scale:  4 }),
+	faltaMinimo: numeric("falta_minimo", { precision: 19, scale:  4 }),
+	situacion: text(),
 }).existing();
 
 export const vwProductoParte = pgView("vw_producto_parte", {	perfilId: uuid("perfil_id"),

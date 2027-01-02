@@ -32,11 +32,13 @@ export interface OpcionProducto {
   /** El último ajuste ya incluye lo que pasó antes de esa fecha. */
   ultimoAjuste: string | null;
   activo: boolean;
+  /** En una deuda, lo que se debe. */
+  saldo: string;
 }
 
 export async function opcionesProducto(db: Db, perfilId: string): Promise<OpcionProducto[]> {
   const filas = await db.execute(sql`
-    SELECT s.producto_id::text AS id, ${nombreProducto(sql`s`)} AS nombre, s.tipo_producto AS tipo, s.moneda, s.estado <> 'Inactivo' AS activo,
+    SELECT s.producto_id::text AS id, ${nombreProducto(sql`s`)} AS nombre, s.tipo_producto AS tipo, s.moneda, s.estado <> 'Inactivo' AS activo, s.saldo::text,
            (SELECT json_agg(t.miembro_id) FROM producto_titular t WHERE t.perfil_id = s.perfil_id AND t.producto_id = COALESCE(s.cuenta_padre_id, s.producto_id)) AS titulares,
            (SELECT max(t.fecha_real)::text FROM transaccion t
              WHERE t.perfil_id = s.perfil_id AND t.tipo = 'Ajuste' AND t.transaccion_revertida_id IS NULL
