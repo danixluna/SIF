@@ -12,7 +12,7 @@ import { crearApartado } from "@/modules/productos/apartados";
 import { condonar, listarPorCobrar, registrarCobro } from "@/modules/reparto/porCobrar";
 import { guardarReparto } from "@/modules/reparto/reglas";
 import { COMPARTIDO } from "@/modules/transacciones/catalogos";
-import { detalleMovimiento, listarMovimientos, opcionesMovimiento } from "@/modules/transacciones/consultas";
+import { detalleMovimiento, listarMovimientos, opcionesMovimiento, type FiltroMovimientos } from "@/modules/transacciones/consultas";
 import { ajustesPosteriores, corregirMovimiento, deshacerMovimiento, type DatosReversion } from "@/modules/transacciones/correcciones";
 import { repartirDevolucion, type Parte } from "@/modules/transacciones/devolucion";
 import { registrarMovimiento, type NuevoMovimiento } from "@/modules/transacciones/movimientos";
@@ -199,6 +199,56 @@ describe("EP-10 HU-12 · corregir", () => {
     expect(await avisos()).toEqual([]);
     const { productos } = await s.como((db) => opcionesMovimiento(db, s.perfilId));
     expect(productos.find((x) => x.id === s.bbva)!.ultimoAjuste).toBe("2027-01-01");
+  });
+});
+
+describe("EP-10 HU-08 · la lista muestra cada movimiento como quedó", () => {
+  it("oculta lo corregido y lo deshecho, descuenta los errores y deja ver las devoluciones", async () => {
+    const s = await nuevo();
+    const lista = async (f: FiltroMovimientos = {}) => {
+      const r = await s.como((db) => listarMovimientos(db, s.perfilId, { desde: "2027-01-02", ...f }));
+      expect(r.filas).toHaveLength(r.total);
+      return { ...r, filas: r.filas.map((m) => [m.tipo, m.monto, m.deshecho]).sort() };
+    };
+    expect(await lista()).toEqual({ filas: [], total: 0, ocultos: 0 });
+
+    // Otra cuenta, dos veces: solo queda el último.
+    const datos = await s.gasto();
+    const r = await s.corregir(await s.registrar(datos), { ...datos, productoId: s.nu });
+    await s.corregir(r.id, { ...datos, monto: "850" });
+    expect(await lista()).toEqual({ filas: [["Gasto", "850.0000", null]], total: 1, ocultos: 4 });
+    expect(await lista({ producto: s.nu })).toMatchObject({ total: 0, ocultos: 2 });
+    expect(await lista({ correcciones: true })).toMatchObject({ total: 5, ocultos: 4 });
+
+    // Monto de más: un solo renglón con el monto correcto. Con las correcciones, el original completo.
+    const deMas = await s.gasto({ monto: "1500", fecha: "2027-01-15" });
+    await s.corregir(await s.registrar(deMas), { ...deMas, monto: "1050" });
+    const el15 = { desde: "2027-01-15", hasta: "2027-01-15" };
+    expect((await lista(el15)).filas).toEqual([["Gasto", "1050.0000", null]]);
+    expect((await lista({ ...el15, correcciones: true })).filas).toEqual([["Gasto", "1500.0000", "parte"]]);
+    expect((await s.como((db) => listarMovimientos(db, s.perfilId, { ...el15, miembro: s.a }))).filas[0]).toMatchObject({ monto: "1050.0000", parte: "1050.0000" });
+
+    // Registrado por error: no se ve. Una devolución sí, junto a su gasto.
+    const el16 = { desde: "2027-01-16", hasta: "2027-01-16" };
+    await s.deshacer(await s.registrar(await s.gasto({ fecha: "2027-01-16" })), { caso: "error", monto: "800", fecha: "2027-01-16" });
+    expect(await lista(el16)).toEqual({ filas: [], total: 0, ocultos: 2 });
+    const devuelto = await s.registrar(await s.gasto({ fecha: "2027-01-16" }));
+    await s.deshacer(devuelto, { fecha: "2027-01-16" });
+    expect((await lista(el16)).filas).toEqual([["Gasto", "800.0000", "parte"], ["Ingreso", "200.0000", null]]);
+    // El resto fue un error: lo que queda es lo que se devolvió.
+    await s.deshacer(devuelto, { caso: "error", monto: "600", fecha: "2027-01-16" });
+    expect((await lista(el16)).filas).toEqual([["Gasto", "200.0000", "todo"], ["Ingreso", "200.0000", null]]);
+  });
+
+  it("una transferencia devuelta en parte muestra lo que quedó de cada lado", async () => {
+    const s = await nuevo();
+    const usd = await s.cuenta("Chase", "1000", { moneda: "USD" });
+    const id = await s.registrar({ tipo: "Transferencia", productoId: usd, destinoId: s.bbva, monto: "100", montoDestino: "1850", fecha: "2027-01-14", categoriaId: await s.categoria("Otro") });
+    await s.deshacer(id, { monto: "40", montoDestino: "740" });
+    const ver = async () => await s.como((db) => listarMovimientos(db, s.perfilId, { tipo: "Transferencia" }));
+    expect(await ver()).toMatchObject({ filas: [{ monto: "60.0000", montoDestino: "1110.0000", deshecho: null }], total: 1, ocultos: 1 });
+    await s.deshacer(id, { monto: "60", montoDestino: "1110" });
+    expect(await ver()).toEqual({ filas: [], total: 0, ocultos: 3 });
   });
 });
 

@@ -29,6 +29,11 @@ export interface EstadoCuenta {
   sugerido: string;
   minimo: string;
   sinIntereses: string | null;
+  /** Con compras a meses: lo que SIF calcula para no generar intereses, sin lo que aún no vence (T-1). */
+  sinInteresesEstimado: string | null;
+  /** Las mensualidades de este corte y las de cortes siguientes. */
+  mensualidades: string;
+  porVencer: string;
   saldoBanco: string | null;
   pagado: string;
   faltaMinimo: string;
@@ -42,9 +47,11 @@ export async function estadosDeCuenta(db: Db, perfilId: string, deudaId: string,
   const filas = await db.execute(sql`
     SELECT e.id::text, e.deuda_id::text AS "deudaId", e.fecha_inicio_periodo::text AS inicio, e.fecha_corte::text AS corte, e.fecha_limite_pago::text AS limite, e.estado,
            e.saldo_al_corte::text AS saldo, e.intereses_periodo::text AS intereses, e.pago_minimo_sugerido::text AS sugerido, e.pago_minimo::text AS minimo,
-           e.pago_no_generar_intereses::text AS "sinIntereses", e.saldo_banco_al_corte::text AS "saldoBanco", v.pagado::text, v.falta_minimo::text AS "faltaMinimo",
+           e.pago_no_generar_intereses::text AS "sinIntereses",
+           CASE WHEN e.meses_por_vencer > 0 THEN greatest(e.saldo_al_corte - e.meses_por_vencer, 0)::text END AS "sinInteresesEstimado",
+           e.mensualidades_periodo::text AS mensualidades, e.meses_por_vencer::text AS "porVencer", e.saldo_banco_al_corte::text AS "saldoBanco", v.pagado::text, v.falta_minimo::text AS "faltaMinimo",
            sif.situacion_estado_cuenta(e.pago_minimo, e.pago_no_generar_intereses, v.pagado, e.fecha_limite_pago, ${hoy}::date) AS situacion,
-           sif.saldo_producto_al(e.perfil_id, e.deuda_id, e.fecha_corte)::text AS "saldoHoy"
+           sif.saldo_corregido_al(e.perfil_id, e.deuda_id, e.fecha_corte)::text AS "saldoHoy"
       FROM estado_cuenta_tarjeta e
       JOIN vw_estado_cuenta_tarjeta_pago v ON v.perfil_id = e.perfil_id AND v.estado_cuenta_tarjeta_id = e.id
      WHERE e.perfil_id = ${perfilId} AND e.deuda_id = ${deudaId}::uuid
@@ -92,7 +99,7 @@ export async function avisosVigentes(db: Db, perfilId: string): Promise<Aviso[]>
       JOIN vw_estado_cuenta_tarjeta_pago v ON v.perfil_id = e.perfil_id AND v.estado_cuenta_tarjeta_id = e.id
       JOIN deuda d    ON d.perfil_id = e.perfil_id AND d.id = e.deuda_id
       JOIN producto p ON p.perfil_id = e.perfil_id AND p.id = e.deuda_id
-     WHERE e.perfil_id = ${perfilId} AND v.falta_minimo > 0
+     WHERE e.perfil_id = ${perfilId} AND v.falta_minimo > 0 AND p.estado <> 'Inactivo'
        AND EXISTS (SELECT 1 FROM aviso_estado_cuenta a WHERE a.perfil_id = e.perfil_id AND a.estado_cuenta_tarjeta_id = e.id)
        AND NOT EXISTS (SELECT 1 FROM estado_cuenta_tarjeta z WHERE z.perfil_id = e.perfil_id AND z.deuda_id = e.deuda_id AND z.fecha_corte > e.fecha_corte)
      ORDER BY e.fecha_limite_pago, d.nombre`);

@@ -15,7 +15,8 @@ export interface Cuadre {
 }
 
 /**
- * Compara el saldo real con el que SIF tenía al final de esa fecha: lo registrado después no cuenta como diferencia.
+ * Compara el saldo real con el que SIF tenía al final de esa fecha, ya sin los errores corregidos (T-5): lo registrado después no
+ * cuenta como diferencia.
  * Devuelve la diferencia, o null si ya cuadraba (no se registra nada).
  * En una deuda, un saldo negativo es a favor. Una inversión se valúa igual (EP-3 HU-09, inversiones.ts).
  */
@@ -26,7 +27,7 @@ export async function cuadrarSaldo(db: Db, perfilId: string, productoId: string,
   const notas = obligatorio(datos.nota, "la nota que explica el ajuste", 500);
 
   const [r] = (await db.execute(sql`
-    SELECT (${real}::numeric - sif.saldo_producto_al(${perfilId}::uuid, ${productoId}::uuid, ${fechaReal}::date))::text AS diferencia,
+    SELECT (${real}::numeric - sif.saldo_corregido_al(${perfilId}::uuid, ${productoId}::uuid, ${fechaReal}::date))::text AS diferencia,
            (SELECT min(t.fecha_real)::text FROM transaccion t
              WHERE t.perfil_id = ${perfilId} AND t.estado_transaccion = 'Confirmada'
                AND ${productoId}::uuid IN (t.producto_origen_id, t.producto_destino_id)) AS desde`)) as unknown as { diferencia: string; desde: string | null }[];

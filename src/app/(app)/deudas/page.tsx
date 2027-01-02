@@ -16,7 +16,7 @@ import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 
 export const metadata = { title: "Deudas" };
 
-const ESTADOS: [string, string][] = [["Activa", "Activas"], ["Liquidada", "Liquidadas"], ["todas", "Todas"]];
+const ESTADOS: [string, string][] = [["Activa", "Activas"], ["Liquidada", "Liquidadas"], ["Archivada", "Archivadas"], ["todas", "Todas"]];
 
 /** Lo que toca pagar, en una línea. */
 function queToca(d: DeudaListada): string | null {
@@ -37,6 +37,7 @@ function Deuda({ d, parte }: { d: DeudaListada; parte: boolean }) {
           {d.nombre}
         </Enlace>
         {d.estado === "Liquidada" && d.tipo !== "TarjetaCredito" && <Badge variant="outline">Liquidada</Badge>}
+        {d.estado === "Inactivo" && <Badge variant="outline">Archivada</Badge>}
         {d.situacion && !esCero(d.minimo!) && <Badge variant={d.situacion === "MinimoNoCubierto" ? "destructive" : "secondary"}>{SITUACIONES[d.situacion]}</Badge>}
         <span className="ml-auto font-medium">
           {esNegativo(d.saldo) && <span className="text-sm font-normal text-muted-foreground">A favor </span>}

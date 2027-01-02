@@ -54,5 +54,11 @@ export function restarMontos(total: string, partes: string[]): string {
   return deEntero(partes.reduce((s, p) => s - aEntero(p), aEntero(total)));
 }
 
+/** Lo de cada mensualidad, en centavos y mitad hacia arriba; igual que sif.monto_mensualidad, donde la última lleva la diferencia. Para avisar mientras se captura. */
+export function mensualidadDe(total: string, meses: number): string {
+  const entre = BigInt(meses) * 100n;
+  return deEntero(((aEntero(total) + entre / 2n) / entre) * 100n);
+}
+
 /** "300.0000" → "300.00", para proponer un monto en un campo sin perder decimales. */
 export const paraCampo = (monto: string) => monto.replace(/(\.\d\d)00$/, "$1");

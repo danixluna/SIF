@@ -47,6 +47,9 @@ const CASOS: Caso[] = [
   caso("tarjeta", "titular_miembro_id", "miembro", "miembro"),
   caso("estado_cuenta_tarjeta", "deuda_id", "deuda", "deuda", { trigger: "SIFP6" }),
   caso("aviso_estado_cuenta", "estado_cuenta_tarjeta_id", "estado_cuenta_tarjeta", "estadoCuenta"),
+  caso("compra_meses", "deuda_id", "deuda", "deuda", { trigger: "SIFQ1" }),
+  caso("compra_meses", "transaccion_id", "transaccion", "gastoTarjeta", { trigger: "SIFQ1" }),
+  caso("compra_meses_mensualidad", "compra_meses_id", "compra_meses", "compraMeses"),
   caso("servicio", "proveedor_id", "contraparte", "contraparte"),
   caso("servicio", "miembro_predeterminado_id", "miembro", "miembro"),
   caso("gasto_estimado_dependiente", "dependiente_id", "dependiente", "dependiente"),
@@ -114,7 +117,7 @@ const CASOS: Caso[] = [
 const TABLAS = [...Object.keys(FILAS), "bitacora_cambio"];
 
 // En estas tablas un trigger BEFORE busca el registro padre con la sesión de P1, no lo ve y rechaza antes que la RLS.
-const ALTA_AJENA: Record<string, string> = { tarjeta: "SIFP5", estado_cuenta_tarjeta: "SIFP6" };
+const ALTA_AJENA: Record<string, string> = { tarjeta: "SIFP5", estado_cuenta_tarjeta: "SIFP6", compra_meses: "SIFQ1" };
 
 let sql: Sql;
 let p1: Mundo;

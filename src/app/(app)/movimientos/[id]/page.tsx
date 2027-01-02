@@ -57,6 +57,17 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
       ["Contraparte", m.contraparte],
       ["Categoría", m.categoria],
       ["Tarjeta", m.tarjeta && `${nombreTarjeta(m.tarjeta)}, la usa ${m.tarjeta.usa}`],
+      [
+        "A meses",
+        m.aMeses && (
+          <>
+            {m.aMeses.cancelada
+              ? `${m.aMeses.meses} mensualidades, ya sin efecto.`
+              : `${m.aMeses.cobradas} de ${m.aMeses.meses} mensualidades cobradas${m.aMeses.proximoCorte ? `. ${formatearMonto(m.aMeses.proximoMonto!, m.moneda)} en el corte del ${fechaCorta(m.aMeses.proximoCorte)}` : ""}.`}{" "}
+            <Enlace href={`/deudas/${m.aMeses.deudaId}#meses`}>Ver en {m.aMeses.tarjeta}</Enlace>
+          </>
+        ),
+      ],
       ["Cobro de", m.gasto && <Enlace href={`/movimientos/${m.gasto.id}`}>El gasto del {fechaCorta(m.gasto.fecha)}</Enlace>],
       ["Notas", m.notas && <span className="whitespace-pre-line">{m.notas}</span>],
     ] as [string, ReactNode][]
@@ -66,7 +77,7 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
   const marca = marcaCorreccion(m);
   const partes = m.partes.filter((p) => !esCero(p.parte));
   const abierto = m.estado === "Confirmada" && !m.esReversion;
-  const [corregible, reversible] = [abierto && !m.corregidoPor, abierto && m.deshecho !== "todo"];
+  const [corregible, reversible] = [abierto && !m.corregidoPor && !(m.aMeses && m.tipo === "Ajuste"), abierto && m.deshecho !== "todo"];
   return (
     <>
       {mensaje && (

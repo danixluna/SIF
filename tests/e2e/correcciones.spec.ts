@@ -121,7 +121,17 @@ test("corregir la cuenta de un gasto, devolver una parte y corregir un cobro", a
   await saldo("Nómina", "$4,200.00 MXN");
   await saldo("Cartera", "$4,300.00 MXN");
   await page.goto("/movimientos");
+  await expect(page.getByText("5 movimientos")).toBeVisible();
+  await expect(renglon("Corregido")).toHaveCount(0);
+  await expect(renglon("Alimentación")).toHaveCount(1);
   await foto(page, "5-movimientos");
+  await enlace("Mostrar correcciones (9)").click();
+  await expect(page.getByText("14 movimientos")).toBeVisible();
+  await expect(renglon("Alimentación")).toHaveCount(2);
+  await page.getByRole("link", { name: "Pau", exact: true }).click();
+  await expect(page).toHaveURL(/correcciones=1&miembro=/);
+  await enlace("Ocultar correcciones").click();
+  await expect(page).not.toHaveURL(/correcciones/);
 
   for (const ruta of ["corregir", "deshacer"]) expect((await page.goto(`/movimientos/11111111-1111-4111-8111-111111111111/${ruta}`))!.status()).toBe(404);
 });

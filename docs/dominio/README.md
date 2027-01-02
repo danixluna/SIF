@@ -57,7 +57,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 26. **Cobro de algo que pagó una cuenta mancomunada (EP-12 HU-04):** el dinero es de sus titulares, según su porcentaje. Un cobro lleva siempre la categoría Reembolsos y no cuenta como ingreso de nadie (P-13g).
 27. **Moneda del cobro:** la misma que la del gasto. Si pagan en otra, se registra a una cuenta de la moneda del gasto y luego se transfiere.
 28. **Compartido sin regla vigente en la fecha:** ya no pasa (punto 40): el reparto no depende de la fecha.
-29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo.
+29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo. Lo corregido y lo deshecho se oculta, y cada movimiento se ve como quedó, salvo que se elija "Mostrar correcciones" (decisión de Luna, 1-ene-2027). Una devolución de dinero sí se ve.
 30. **Movimiento anterior al último Ajuste de la cuenta:** se acepta con un aviso, porque ese saldo quizá ya lo incluía.
 31. **Condonar (EP-12 HU-06)** pide una nota y solo lo revierte corregir el gasto (punto 36). El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
 32. **Fecha de una corrección (EP-10 HU-12):** la reversión lleva la fecha en que se corrige y el movimiento correcto, la suya. Entre las dos, el saldo histórico de la cuenta equivocada sigue mostrando el error.

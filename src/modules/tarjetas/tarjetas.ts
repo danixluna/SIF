@@ -124,7 +124,7 @@ export async function productosParaTarjeta(db: Db, perfilId: string): Promise<{ 
     SELECT s.producto_id::text AS id, s.nombre, s.tipo_producto = 'Deuda' AS credito
       FROM vw_producto_saldo s
       LEFT JOIN deuda d ON d.perfil_id = s.perfil_id AND d.id = s.producto_id
-     WHERE s.perfil_id = ${perfilId} AND ((s.tipo_producto = 'Cuenta' AND s.estado = 'Activo') OR d.tipo = 'TarjetaCredito')
+     WHERE s.perfil_id = ${perfilId} AND ((s.tipo_producto = 'Cuenta' AND s.estado = 'Activo') OR (d.tipo = 'TarjetaCredito' AND s.estado <> 'Inactivo'))
      ORDER BY sif.normalizar_nombre(s.nombre)`);
   return [...(filas as unknown as { id: string; nombre: string; credito: boolean }[])];
 }

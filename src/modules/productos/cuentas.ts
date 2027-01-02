@@ -126,9 +126,9 @@ export async function configurarRendimiento(db: Db, perfilId: string, id: string
   await db.update(cuenta).set(valores).where(and(eq(cuenta.perfilId, perfilId), eq(cuenta.id, id)));
 }
 
-/** HU-03 para una cuenta, un apartado o una inversión. Una deuda no se desactiva: se liquida. Con saldo o con apartados activos la base lo rechaza (P-09). */
+/** HU-03 para una cuenta, un apartado o una inversión; en una deuda es archivarla (T-3). Con saldo o con apartados activos la base lo rechaza (P-09). */
 export async function desactivarProducto(db: Db, perfilId: string, id: string): Promise<void> {
-  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion"]);
+  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion", "Deuda"]);
   await db.update(producto).set({ estado: "Inactivo" }).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id)));
   await db
     .update(tarjeta)
@@ -136,16 +136,16 @@ export async function desactivarProducto(db: Db, perfilId: string, id: string): 
     .where(and(eq(tarjeta.perfilId, perfilId), eq(tarjeta.productoId, id), eq(tarjeta.estado, "Activo")));
 }
 
-/** HU-03. Las tarjetas de la cuenta se reactivan una por una. */
+/** HU-03. Las tarjetas de la cuenta se reactivan una por una. Una deuda recuperada sigue en ceros, así que vuelve como Liquidada. */
 export async function reactivarProducto(db: Db, perfilId: string, id: string): Promise<void> {
-  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion"]);
+  const p = await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion", "Deuda"]);
   const inactivos = await db
     .select({ nombre: miembro.nombre })
     .from(productoTitular)
     .innerJoin(miembro, and(eq(miembro.perfilId, productoTitular.perfilId), eq(miembro.id, productoTitular.miembroId)))
     .where(and(eq(productoTitular.perfilId, perfilId), eq(productoTitular.productoId, id), eq(miembro.estado, "Inactivo")));
   if (inactivos.length > 0) throw new ErrorSif(`Primero reactiva como miembro a ${inactivos.map((m) => m.nombre).join(" y ")}, que es titular.`);
-  await db.update(producto).set({ estado: "Activo" }).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id)));
+  await db.update(producto).set({ estado: p.tipoProducto === "Deuda" ? "Liquidada" : "Activo" }).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id)));
 }
 
 /** Movimientos planeados que usan la cuenta o sus apartados (HU-03: se muestran antes de desactivar). */

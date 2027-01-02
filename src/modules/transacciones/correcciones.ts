@@ -4,8 +4,8 @@
  * juntas, porque cada petición es una sola transacción de base de datos. El tope, la reversión total antes de corregir y
  * los vínculos los cuida la base (0006 y 0015).
  */
-import { and, eq, sql } from "drizzle-orm";
-import { categoria, deuda, transaccion } from "@/db/generado/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { categoria, compraMeses, deuda, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { aEntero, esCero, formatearMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
@@ -227,8 +227,12 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   if (fila.cuentaPorCobrarId) return corregirCobro(db, perfilId, o, datos, hoy);
   if ((datos.tipo === "Ajuste") !== (fila.tipo === "Ajuste")) throw new ErrorSif("Un ajuste solo se corrige con otro ajuste, y un ingreso, gasto o transferencia no se corrige con un ajuste.");
 
+  const [plan] = await db.select({ meses: compraMeses.meses }).from(compraMeses)
+    .where(and(eq(compraMeses.perfilId, perfilId), eq(compraMeses.transaccionId, id), isNull(compraMeses.fechaCancelacion)));
+  if (plan && fila.tipo === "Ajuste") throw new ErrorSif("Este ajuste agregó una compra a meses. Deshazlo y registra la compra otra vez desde la tarjeta.");
+
   const cobros = await cobrosVigentes(db, perfilId, id);
-  const { fila: nueva, porCobrar, reparto } = await prepararMovimiento(db, perfilId, datos, hoy);
+  const { fila: nueva, porCobrar, reparto, meses } = await prepararMovimiento(db, perfilId, datos, hoy);
 
   if (!esCero(o.queda)) {
     const antes = (await db.execute(sql`
@@ -241,6 +245,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
       deuda.every((x) => porCobrar.some((n) => n.de === x.id && n.contraparteId === x.contraparteId && mismoMonto(n.monto, x.monto) && igual(n.fechaCompromiso, x.fechaCompromiso) && igual(n.notas, x.notas)));
     const mismoResto =
       mismaDeuda &&
+      igual(meses, plan?.meses) &&
       mismoReparto(comoPropio(reparto), fila.ambito === "Compartido" ? await repartoDe(db, perfilId, id) : null) &&
       (["tipo", "productoOrigenId", "productoDestinoId", "fechaReal", "ambito", "responsableMiembroId", "tarjetaId", "contraparteId"] as const).every((c) => igual(nueva[c], fila[c])) &&
       mismoMonto(nueva.montoDestino, o.quedaDestino);
@@ -250,8 +255,9 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
       await clasificarMovimiento(db, perfilId, id, datos);
       return { id, como: "datos" };
     }
-    // CP-26: si solo se capturó de más, basta devolver la diferencia. Un ajuste siempre se reemplaza (CP-87).
-    if (mismoResto && mismoContexto && deuda.length === 0 && !o.quedaDestino && fila.tipo !== "Ajuste" && aEntero(nueva.montoReal!) < aEntero(o.queda)) {
+    // CP-26: si solo se capturó de más, basta devolver la diferencia. Un ajuste siempre se reemplaza (CP-87), y una compra
+    // a meses también, para que sus mensualidades salgan del monto correcto (T-1).
+    if (mismoResto && !plan && mismoContexto && deuda.length === 0 && !o.quedaDestino && fila.tipo !== "Ajuste" && aEntero(nueva.montoReal!) < aEntero(o.queda)) {
       await revertir(db, perfilId, o, { caso: "error", fecha: hoy, monto: restarMontos(o.queda, [nueva.montoReal!]), notas: notaDe(fila) });
       return { id, como: "monto" };
     }
@@ -275,7 +281,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   const correcto = await registrarTransaccion(
     db,
     { ...nueva, ...heredado, soloReferencia: fila.soloReferencia, transaccionCorregidaId: id },
-    { reparto, cuentasPorCobrar: porCobrar.map(({ de: _, ...x }) => x) },
+    { reparto, meses, cuentasPorCobrar: porCobrar.map(({ de: _, ...x }) => x) },
   );
   for (const c of cobros)
     await registrarCobro(db, perfilId, destinoDe(c.porCobrarId)!.id, { monto: c.monto, productoId: c.productoId, fecha: c.fecha, notas: c.notas ?? undefined }, hoy, c.id);

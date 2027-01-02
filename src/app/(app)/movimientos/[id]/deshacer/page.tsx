@@ -27,7 +27,10 @@ export default async function PaginaDeshacer({ params }: { params: Promise<{ id:
         <Enlace href={`/movimientos/${id}`}>{tituloMovimiento(m)}</Enlace>
         <h1 className="text-2xl font-semibold">{m.tipo === "Ajuste" ? "Deshacer ajuste" : "Deshacer o devolver"}</h1>
         <p className="text-muted-foreground">Todo o una parte. El movimiento original queda en la historia.</p>
-        {!m.corregidoPor && (
+        {m.aMeses && !m.aMeses.cancelada && (
+          <p className="text-sm">Es una compra a {m.aMeses.meses} meses. Si la deshaces completa, también se quitan sus mensualidades. Si solo regresó una parte, baja lo que se debe y las mensualidades siguen igual.</p>
+        )}
+        {!m.corregidoPor && !(m.aMeses && m.tipo === "Ajuste") && (
           <p className="text-sm text-muted-foreground">
             ¿Solo está mal la cuenta, el monto o la fecha? <Enlace href={`/movimientos/${id}/corregir`}>Corrígelo</Enlace> en un paso.
           </p>

@@ -4,12 +4,12 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { categoria, miembro, transaccion } from "@/db/generado/schema";
+import { categoria, deuda, miembro, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
-import { esCero, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
+import { aEntero, esCero, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { esFecha, exigirFechaPasada } from "@/lib/fechas";
-import { esUuid, obligatorio, opcional } from "@/lib/texto";
+import { esUuid, leerEntero, obligatorio, opcional } from "@/lib/texto";
 import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
 import { leerReparto, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { COMPARTIDO, DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS, TIPOS, type Tipo } from "./catalogos";
@@ -44,6 +44,8 @@ export interface NuevoMovimiento extends Contexto {
   deQuien?: string;
   /** Compartido: cómo se reparte solo este (EP-12 HU-02). Sin él, el reparto predeterminado. */
   reparto?: RepartoPropio;
+  /** Gasto con una tarjeta de crédito: a cuántos meses sin intereses (T-1). Vacío, en un solo pago. */
+  meses?: string;
   /** Pago a una deuda: se paga más de lo que se debe a propósito, y queda saldo a favor (P-04). */
   sobrepago?: boolean;
   /** Cargo de una deuda que ya estaba en su saldo inicial: no mueve saldos (P-03). Solo lo usa EP-4 HU-08. */
@@ -122,6 +124,13 @@ async function leerPorCobrar(db: Db, perfilId: string, lineas: NonNullable<Nuevo
   return filas;
 }
 
+/** De 2 a 60, y al menos 1 peso o dólar cada uno. */
+export function leerMeses(valor: string, total: string): number {
+  const meses = leerEntero(valor, "a cuántos meses", 60, 2);
+  if (aEntero(total) < aEntero(String(meses))) throw new ErrorSif("Ese monto es muy pequeño para tantos meses. Revisa los dos.");
+  return meses;
+}
+
 /** P-10: gastar más de lo disponible se permite, con aviso. */
 export async function avisoDisponible(db: Db, perfilId: string, productoId: string): Promise<string | undefined> {
   const [d] = (await db.execute(sql`
@@ -146,6 +155,7 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
   const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal, soloReferencia: datos.soloReferencia ?? false };
   let porCobrar: Awaited<ReturnType<typeof leerPorCobrar>> = [];
   let reparto: FilaReparto[] | undefined;
+  let meses: number | null = null;
 
   if (tipo === "Ajuste") {
     if (datos.sentido !== "sube" && datos.sentido !== "baja") throw new ErrorSif("Elige si el saldo sube o baja.");
@@ -173,13 +183,18 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
       if (!esUuid(datos.tarjetaId)) throw new ErrorSif("Esa tarjeta no existe en tu perfil.");
       fila.tarjetaId = datos.tarjetaId;
     }
+    if (tipo === "Gasto" && datos.meses?.trim()) {
+      const [d] = await db.select({ tipo: deuda.tipo }).from(deuda).where(and(eq(deuda.perfilId, perfilId), eq(deuda.id, producto.id)));
+      if (d?.tipo !== "TarjetaCredito" || datos.soloReferencia) throw new ErrorSif("Solo una compra con tarjeta de crédito puede ir a meses.");
+      meses = leerMeses(datos.meses, montoReal);
+    }
     if (tipo === "Gasto" && datos.porCobrar?.length) porCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
     // Primero terceros, luego hogar (EP-12 HU-03).
     if (fila.ambito === "Compartido") reparto = await leerReparto(db, perfilId, datos.reparto, restarMontos(montoReal, porCobrar.map((c) => c.monto)), producto.moneda);
   }
   if (tipo !== "Ajuste" && datos.contraparte) fila.contraparteId = await resolverContraparte(db, perfilId, datos.contraparte);
 
-  return { fila, porCobrar, reparto };
+  return { fila, porCobrar, reparto, meses };
 }
 
 /** P-04: pagar más de lo que se debe se acepta solo si la persona lo confirma. */
@@ -192,9 +207,9 @@ async function exigirSinSobrepago(db: Db, perfilId: string, fila: NuevaTransacci
 
 /** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
 export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
-  const { fila, porCobrar, reparto } = await prepararMovimiento(db, perfilId, datos, hoy);
+  const { fila, porCobrar, reparto, meses } = await prepararMovimiento(db, perfilId, datos, hoy);
   if (fila.tipo === "Transferencia" && !datos.sobrepago) await exigirSinSobrepago(db, perfilId, fila);
-  const id = await registrarTransaccion(db, fila, { reparto, cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
+  const id = await registrarTransaccion(db, fila, { reparto, meses, cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
   return { id, monto: fila.montoReal!, moneda: fila.moneda!, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }
 
