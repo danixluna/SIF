@@ -31,7 +31,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 2. **Catálogos sin valores en el Domain:** `MetodoPago` (Servicio y Nómina), `Liquidez` y `NivelRiesgo` (Inversión) y `Prioridad` de Concepto Presupuestal quedan como texto libre hasta definir sus valores.
 3. **Estado de una deuda:** `Producto.Estado` usa `Activo` para "Activa" y `Liquidada`; una deuda no puede quedar `Inactivo` (P-09).
 4. **Tipo de deuda:** se guarda la hoja (`TarjetaCredito`, `Familiar`, `MSI`…); el grupo (Crédito, Préstamo personal…) se obtiene con `sif.grupo_tipo_deuda`.
-5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas tres.
+5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Cashback, Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas categorías.
 6. **Servicio Compartido:** el modelo pide miembro predeterminado si el ámbito es Individual; el esquema además lo deja vacío si es Compartido.
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Una transferencia solo se revierte con la transferencia invertida** (0015, `SIFR4`), también entre cuentas de la misma moneda. Un Ajuste toca una sola cuenta: el tope de I-1 la daría por revertida y la otra cuenta quedaría mal. En general, una reversión usa los productos de la original en sentido contrario.
@@ -94,6 +94,14 @@ También por confirmar. Donde los documentos no dicen cómo, se eligió esto:
 53. **Capital de una inversión al deshacer una venta (P1-13):** regresa exactamente lo que la venta quitó, que se guarda en `transaccion.capital_retirado`. El capital capturado en "ya la tenía" no se edita después.
 54. **Valuar una inversión (EP-3 HU-09):** no se acepta una fecha anterior a la última valuación. Si vale lo mismo, solo avanza la fecha.
 55. **Liquidez y riesgo de una inversión (punto 2):** se proponen Inmediata, En unos días, Hasta que venza y Difícil de vender; y Bajo, Medio y Alto. Son opcionales.
+
+### Cashback en una tarjeta de crédito (pedido de Luna, 1-ene-2027; 0018)
+
+56. **Categoría base "Cashback"**, con clave `cashback`: aplica a Ingreso y puede llegar a una cuenta o a una deuda. En una deuda baja lo que se debe, cuenta como ingreso de la persona elegida y, como todo Ingreso, no cuenta como pago del estado de cuenta (HU-11). A los perfiles que ya tenían una con ese nombre se les conserva.
+57. **Rendimientos sigue sin llegar a una deuda:** el rendimiento de una cuenta que no se quiere registrar en SIF se captura como Cashback en la tarjeta, con una nota.
+58. **Solo se ofrecen las categorías que el producto acepta**, al registrar, corregir o reclasificar un movimiento.
+
+**Documentos de Dropbox por actualizar** (punto 56); cada uno necesita una versión nueva: `Domain_v0.23` (lista base de categorías, su aplicabilidad y movimientos frecuentes), `ModeloRelacional_v0.15` (categorías de un Ingreso hacia una deuda) y `SIF_Historias_Usuario_MVP_v0.12` (RT-02).
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 

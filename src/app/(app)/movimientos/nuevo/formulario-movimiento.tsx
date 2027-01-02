@@ -12,7 +12,7 @@ import type { Accion } from "@/lib/formularios";
 import { esNegativo, formatearMonto, montoONada, restarMontos, sinSigno, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
-import { COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
+import { aceptaCategoria, COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
 import type { OpcionesMovimiento } from "@/modules/transacciones/consultas";
 import { registrar } from "../acciones";
 import { CamposContexto, type ContextoInicial } from "../campos-contexto";
@@ -113,9 +113,9 @@ function Campos({
   const { productos, miembros } = datos;
   const origen = productos.find((p) => p.id === cuenta);
   const llega = productos.find((p) => p.id === destino);
-  const categorias = datos.categorias.filter((c) => c.aplica.includes(tipo));
+  const categorias = datos.categorias.filter((c) => c.aplica.includes(tipo) && aceptaCategoria(tipo, origen?.tipo, c.clave));
   const propuesta = tipo === "Transferencia" && llega ? categorias.find((c) => c.clave === (AL_LLEGAR_A[llega.tipo] ?? "otro") && !c.nombre.includes(" › "))?.id : undefined;
-  // Al cambiar de tipo, la categoría que tenía puede ya no aplicar.
+  // Al cambiar de tipo o de cuenta, la categoría que tenía puede ya no aplicar.
   const idCategoria = (categorias.some((c) => c.id === categoria) ? categoria : propuesta) ?? "";
 
   const conTarjeta = tipo === "Gasto" || (tipo === "Ingreso" && TARJETA_EN_INGRESO.includes(categorias.find((c) => c.id === idCategoria)?.clave ?? ""));

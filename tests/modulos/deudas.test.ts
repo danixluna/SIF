@@ -144,6 +144,26 @@ describe("EP-4 HU-03, HU-05 y HU-08 · pagos y cargos", () => {
   });
 });
 
+describe("Cashback (0018)", () => {
+  it("baja lo que se debe sin contar como pago; un rendimiento no llega a una deuda", async () => {
+    const s = await nuevo();
+    const id = await s.tarjeta({ saldoInicial: "100" });
+    await s.alDia();
+    const ingreso = async (categoria: string, productoId = id) =>
+      s.mover({ tipo: "Ingreso", productoId, monto: "3.6", categoriaId: await s.categoria(categoria), deQuien: s.a });
+    const t = await ingreso("Cashback");
+    expect(await saldo(sql, "deuda", id)).toBe("96.4000");
+    expect(await s.ver(id)).toMatchObject({ pagos: [] });
+    expect((await s.estados(id))[0]).toMatchObject({ saldo: "100.0000", pagado: "0.0000" });
+    expect(await falla(ingreso("Rendimientos"))).toMatch(/solo llegan cashback/);
+    await ingreso("Cashback", s.bbva);
+    expect(await saldo(sql, "cuenta", s.bbva)).toBe("50003.6000");
+    await s.como((db) => deshacerMovimiento(db, s.perfilId, t, { caso: "error", fecha: HOY, monto: "3.6" }, HOY));
+    expect(await saldo(sql, "deuda", id)).toBe("100.0000");
+    await s.cuadra();
+  });
+});
+
 describe("EP-4 HU-06 y HU-07 · listado y total", () => {
   it("CP-49: filtra, y suma lo del hogar y lo de cada quien en pesos", async () => {
     const s = await nuevo();

@@ -31,6 +31,17 @@ export const RESULTADOS = {
 /** HU-08: por ahora, lo único con lo que se liga un movimiento es lo que te deben. */
 export const VINCULOS = { porCobrar: "Con algo por cobrar", cobro: "Cobro de lo que te deben" } as const;
 
+/**
+ * P0-04: a una deuda solo llega un Ingreso de estas categorías base o de sus subcategorías, y de una inversión solo sale un
+ * Gasto de Comisiones. La base lo vuelve a validar (SIFT4); aquí, para no ofrecer lo que va a rechazar.
+ */
+const INGRESO_A_DEUDA = ["cashback", "reembolsos", "contracargos"];
+export function aceptaCategoria(tipo: Tipo, producto: string | null | undefined, clave: string | null): boolean {
+  if (tipo === "Ingreso" && producto === "Deuda") return INGRESO_A_DEUDA.includes(clave ?? "");
+  if (tipo === "Gasto" && producto === "Inversion") return clave === "comisiones";
+  return true;
+}
+
 /** "De quién es": en lugar del Id de un miembro, entre todos (HU-11). */
 export const COMPARTIDO = "compartido";
 

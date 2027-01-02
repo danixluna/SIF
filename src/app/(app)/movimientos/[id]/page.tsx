@@ -15,7 +15,7 @@ import { fechaCorta, fechaHora, fechaLarga } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { nombreEstado } from "@/modules/reparto/porCobrar";
 import { describirReparto } from "@/modules/reparto/reglas";
-import { TIPOS } from "@/modules/transacciones/catalogos";
+import { aceptaCategoria, TIPOS } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, nombreTarjeta, opcionesCategoria } from "@/modules/transacciones/consultas";
 import { avisoDisponible } from "@/modules/transacciones/movimientos";
 import { clasificar } from "../acciones";
@@ -187,7 +187,7 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
             <Seleccion
               id="categoria"
               etiqueta="Categoría"
-              opciones={categorias.filter((c) => c.id === fila.categoriaId || (c.activa && c.aplica.includes(m.tipo))).map((c) => [c.id, c.nombre])}
+              opciones={categorias.filter((c) => c.id === fila.categoriaId || (c.activa && c.aplica.includes(m.tipo) && aceptaCategoria(m.tipo, m.tipoProducto, c.clave))).map((c) => [c.id, c.nombre])}
               defaultValue={fila.categoriaId ?? undefined}
             />
           )}

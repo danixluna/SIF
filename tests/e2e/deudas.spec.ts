@@ -85,6 +85,28 @@ test("una tarjeta de crédito con su pago mínimo, un préstamo y una inversión
   await expect(page.getByText("Se registró la transferencia de $2,200.00 MXN.")).toBeVisible();
   await expect(avisos).toHaveCount(0);
 
+  // El cashback llega a la tarjeta; al elegirla solo se ofrece lo que acepta.
+  await page.goto("/movimientos/nuevo?tipo=Ingreso");
+  await campo("A dónde llegó").selectOption({ label: "Nómina" });
+  await campo("Categoría").selectOption({ label: "Rendimientos" });
+  await campo("A dónde llegó").selectOption({ label: "Oro" });
+  await expect(campo("Categoría").locator("option")).toHaveText(["Elige una", "Cashback", "Contracargos", "Reembolsos"]);
+  await expect(campo("Categoría")).toHaveValue("");
+  await campo("Categoría").selectOption({ label: "Cashback" });
+  await campo("Monto (MXN)").fill("3.6");
+  await campo("Notas (opcional)").fill("Rendimientos de otra cuenta");
+  await foto(page, "3b-cashback");
+  await boton("Registrar ingreso").click();
+  await expect(page.getByText("Se registró el ingreso de $3.60 MXN.")).toBeVisible();
+  await page.goto("/movimientos");
+  await page.getByRole("link", { name: /Cashback/ }).first().click();
+  await expect(campo("Categoría").locator("option")).toHaveText(["Cashback", "Contracargos", "Reembolsos"]);
+  await foto(page, "3c-cashback-detalle");
+  // Se deshace para no mover las cuentas de lo que sigue.
+  await enlace("Deshacer o devolver").click();
+  await boton("Deshacer").click();
+  await expect(page.getByText("Listo. Se deshizo y los saldos ya cambiaron.")).toBeVisible();
+
   // Un préstamo con pago fijo.
   await page.goto("/deudas/nueva");
   await campo("Qué es").selectOption({ label: "Préstamo de un familiar" });

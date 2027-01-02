@@ -27,7 +27,7 @@ const MENSAJES: Record<string, string> = {
   SIFT1: "Una transferencia entre monedas distintas necesita el monto que llegó y el tipo de cambio.",
   SIFT2: "El monto que llegó no corresponde al monto enviado y el tipo de cambio.",
   SIFT3: "Esa categoría no aplica a este tipo de movimiento.",
-  SIFT4: "Esa categoría no se puede usar con ese producto.",
+  SIFT4: "Esa categoría no se puede usar con ese producto. A una deuda solo llegan cashback, reembolsos o contracargos, y de una inversión solo salen comisiones.",
   SIFT5: "El recibo no es de esa nómina.",
   SIFT6: "Ese producto está inactivo. Reactívalo antes de registrar movimientos.",
   SIFT7: "Esa tarjeta está inactiva. Elige otra o reactívala.",
