@@ -281,7 +281,7 @@ describe("EP-3 HU-03 · desactivar y reactivar", () => {
     const s = await nuevo();
     const c = await s.cuenta("De B", "0", { titulares: { [s.b]: "100" } });
     await s.como((db) => desactivarProducto(db, s.perfilId, c));
-    await s.como((db) => desactivarMiembro(db, s.perfilId, s.b, { [s.a]: "100" }, HOY));
+    await s.como((db) => desactivarMiembro(db, s.perfilId, s.b, { [s.a]: "100" }));
     expect(await falla(s.como((db) => reactivarProducto(db, s.perfilId, c)))).toMatch(/reactiva como miembro a B/);
   });
 

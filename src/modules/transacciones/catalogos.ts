@@ -31,7 +31,7 @@ export const RESULTADOS = {
 /** HU-08: por ahora, lo único con lo que se liga un movimiento es lo que te deben. */
 export const VINCULOS = { porCobrar: "Con algo por cobrar", cobro: "Cobro de lo que te deben" } as const;
 
-/** "De quién es": en lugar del Id de un miembro, entre todos con la regla de reparto (HU-11). */
+/** "De quién es": en lugar del Id de un miembro, entre todos (HU-11). */
 export const COMPARTIDO = "compartido";
 
 export const opciones = (catalogo: Record<string, string>) => Object.entries(catalogo) as [string, string][];

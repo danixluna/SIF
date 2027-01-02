@@ -5,7 +5,7 @@ const POR_CODIGO: Record<string, string> = {
   SIFK1: "Las categorías tienen máximo dos niveles: una subcategoría no puede tener subcategorías.",
   SIFK2: "Una subcategoría solo puede aplicar a lo que también aplica su categoría padre.",
   SIFM1: "El perfil necesita un miembro Principal activo.",
-  SIFS4: "Los porcentajes de la regla de reparto deben sumar 100 %.",
+  SIFS4: "Los porcentajes del reparto deben sumar 100 %.",
   SIFU1: "El nombre de usuario no se puede cambiar.",
 };
 

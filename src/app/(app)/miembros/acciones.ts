@@ -1,7 +1,6 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { hoy } from "@/lib/fechas";
 import { intentar, leerPorcentajes, texto, type EstadoFormulario } from "@/lib/formularios";
 import { conPerfil } from "@/lib/sesion";
 import { agregarMiembro, desactivarMiembro, editarMiembro, reactivarMiembro, type DatosMiembro, type Rol } from "@/modules/perfil-miembros/miembros";
@@ -24,7 +23,7 @@ async function yVolver(resultado: EstadoFormulario): Promise<EstadoFormulario> {
 }
 
 export async function agregar(_: EstadoFormulario, datos: FormData) {
-  return yVolver(await intentar(async () => void (await conPerfil((db, p) => agregarMiembro(db, p.id, leerMiembro(datos), leerPorcentajes(datos), hoy())))));
+  return yVolver(await intentar(async () => void (await conPerfil((db, p) => agregarMiembro(db, p.id, leerMiembro(datos), leerPorcentajes(datos))))));
 }
 
 export async function editar(id: string, _: EstadoFormulario, datos: FormData) {
@@ -32,9 +31,9 @@ export async function editar(id: string, _: EstadoFormulario, datos: FormData) {
 }
 
 export async function desactivar(id: string, _: EstadoFormulario, datos: FormData) {
-  return yVolver(await intentar(() => conPerfil((db, p) => desactivarMiembro(db, p.id, id, leerPorcentajes(datos), hoy()))));
+  return yVolver(await intentar(() => conPerfil((db, p) => desactivarMiembro(db, p.id, id, leerPorcentajes(datos)))));
 }
 
 export async function reactivar(id: string, _: EstadoFormulario, datos: FormData) {
-  return yVolver(await intentar(() => conPerfil((db, p) => reactivarMiembro(db, p.id, id, leerPorcentajes(datos), hoy()))));
+  return yVolver(await intentar(() => conPerfil((db, p) => reactivarMiembro(db, p.id, id, leerPorcentajes(datos)))));
 }

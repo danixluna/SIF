@@ -11,7 +11,7 @@ export function Campo({
   ...input
 }: { etiqueta: string; ayuda?: string; id: string; children?: ReactNode } & ComponentProps<typeof Input>) {
   return (
-    <div className="grid content-start gap-1.5">
+    <div className="grid min-w-0 content-start gap-1.5">
       <Label htmlFor={id}>{etiqueta}</Label>
       {children ?? <Input id={id} name={id} aria-describedby={ayuda ? `${id}-ayuda` : undefined} {...input} />}
       {ayuda && (

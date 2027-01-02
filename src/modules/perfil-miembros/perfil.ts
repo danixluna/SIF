@@ -4,7 +4,7 @@ import { miembro, perfilFinanciero, usuario } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { obligatorio } from "@/lib/texto";
 import { partesIguales } from "@/modules/reparto/porcentajes";
-import { guardarRegla } from "@/modules/reparto/reglas";
+import { guardarReparto } from "@/modules/reparto/reglas";
 import type { RolSecundario } from "./miembros";
 
 export async function obtenerPerfil(db: Db, usuarioId: string) {
@@ -21,10 +21,10 @@ export interface NuevoPerfil {
 }
 
 /**
- * HU-04: crea el perfil con sus miembros y, si son dos o más, la regla en partes iguales vigente desde hoy.
+ * HU-04: crea el perfil con sus miembros y, si son dos o más, el reparto predeterminado en partes iguales.
  * La base copia las categorías (trg_perfil_categorias_base). Va dentro de una transacción (comoUsuario).
  */
-export async function crearPerfil(db: Db, usuarioId: string, datos: NuevoPerfil, hoy: string): Promise<string> {
+export async function crearPerfil(db: Db, usuarioId: string, datos: NuevoPerfil): Promise<string> {
   const nombreUsuario = obligatorio(datos.nombreUsuario, "el nombre de usuario", 50);
   const nombrePropio = obligatorio(datos.nombrePropio, "tu nombre");
   const nombrePerfil = obligatorio(datos.nombrePerfil, "el nombre del perfil");
@@ -38,7 +38,7 @@ export async function crearPerfil(db: Db, usuarioId: string, datos: NuevoPerfil,
     .values([{ perfilId, nombre: nombrePropio, rol: "Principal" as const }, ...otros.map((m) => ({ ...m, perfilId }))])
     .returning({ id: miembro.id, rol: miembro.rol });
   if (creados.length > 1) {
-    await guardarRegla(db, perfilId, hoy, partesIguales(creados.map((m) => ({ id: m.id, principal: m.rol === "Principal" }))));
+    await guardarReparto(db, perfilId, partesIguales(creados.map((m) => ({ id: m.id, principal: m.rol === "Principal" }))));
   }
   return perfilId;
 }

@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Campo } from "@/components/campo";
 import { Formulario } from "@/components/formulario";
 import { Seleccion } from "@/components/seleccion";
-import { SelectorContraparte } from "@/components/selector-contraparte";
+import { RepartoMovimiento, type RepartoInicial } from "@/components/reparto-movimiento";
+import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
-import { esNegativo, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
+import { esNegativo, formatearMonto, montoONada, restarMontos, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 import { COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
@@ -23,15 +24,6 @@ const nombre = (p: Producto) => (p.moneda === "USD" ? `${p.nombre} (USD)` : p.no
 const AL_LLEGAR_A: Partial<Record<Producto["tipo"], string>> = { Apartado: "ahorro", Inversion: "inversion", Deuda: "deuda" };
 const TARJETA_EN_INGRESO = ["reembolsos", "contracargos"]; // RT-02: un ingreso solo lleva tarjeta si es una devolución.
 
-/** null mientras lo escrito no sea un monto. */
-function montoONada(texto: string): string | null {
-  try {
-    return leerMonto(texto, "el monto");
-  } catch {
-    return null;
-  }
-}
-
 /** Con lo que abre el formulario al corregir (HU-12). */
 export interface MovimientoInicial extends ContextoInicial {
   cuenta: string;
@@ -42,6 +34,8 @@ export interface MovimientoInicial extends ContextoInicial {
   categoria: string | null;
   tarjeta: string;
   deQuien: string | null;
+  /** Si es distinto del predeterminado. */
+  reparto: RepartoInicial | null;
   contraparte: string | null;
   notas: string;
   porCobrar: { de: string; contraparte: string; monto: string; fecha: string; notas: string }[];
@@ -108,6 +102,8 @@ function Campos({
   const [tarjeta, setTarjeta] = useState(inicial?.tarjeta ?? "");
   const [deQuien, setDeQuien] = useState(inicial?.deQuien ?? null);
   const [monto, setMonto] = useState(inicial?.monto ?? "");
+  const [nuevas, setNuevas] = useState<Nuevas>({});
+  const [deudas, setDeudas] = useState<Deuda[]>(() => (inicial?.porCobrar ?? []).map((x, i) => ({ n: i + 1, monto: x.monto, inicial: x })));
 
   const { productos, miembros } = datos;
   const origen = productos.find((p) => p.id === cuenta);
@@ -123,11 +119,13 @@ function Campos({
   const pagador = origen?.titulares.length === 1 ? origen.titulares[0]! : undefined;
   const porOmision = miembros.length < 2 ? (miembros[0]?.id ?? "") : origen ? (pagador && miembros.some((m) => m.id === pagador) ? pagador : COMPARTIDO) : "";
   const dueno = deQuien ?? porOmision;
-  const regla = datos.reglas.filter((r) => r.desde <= fecha).reduce<Datos["reglas"][number] | undefined>((a, r) => (!a || r.desde > a.desde ? r : a), undefined);
 
   const yaContado = [origen, llega].find((p) => p?.ultimoAjuste && fecha < p.ultimoAjuste && p.id !== inicial?.cuenta && p.id !== inicial?.destino);
   const lista = (ps: Producto[]) => ps.map((p): [string, string] => [p.id, nombre(p)]);
   const moneda = origen?.moneda ?? "MXN";
+  const total = montoONada(monto);
+  const deben = tipo === "Gasto" ? deudas.map((d) => montoONada(d.monto)) : [];
+  const hogar = total && deben.every((d) => d !== null) ? restarMontos(total, deben as string[]) : null;
   const entreMonedas = tipo === "Transferencia" && origen && llega && origen.moneda !== llega.moneda;
 
   return (
@@ -185,6 +183,8 @@ function Campos({
               contrapartes={datos.contrapartes}
               tipos={tiposContraparte}
               inicial={inicial?.contraparte}
+              nuevas={nuevas}
+              setNuevas={setNuevas}
             />
             {conTarjeta && tarjetas.length > 0 && (
               <Seleccion
@@ -206,13 +206,7 @@ function Campos({
               <Seleccion
                 id="de_quien"
                 etiqueta={tipo === "Gasto" ? "De quién es el gasto" : "De quién es el ingreso"}
-                ayuda={
-                  dueno !== COMPARTIDO
-                    ? "No importa quién pagó, sino para quién fue."
-                    : regla
-                      ? `Se reparte ${regla.partes}, con la regla vigente en esa fecha.`
-                      : "En esa fecha no había una regla de reparto. Agrega una en Reparto."
-                }
+                ayuda={dueno === COMPARTIDO ? undefined : "No importa quién pagó, sino para quién fue."}
                 opciones={[...miembros.map((m): [string, string] => [m.id, m.nombre]), [COMPARTIDO, "Compartido"]]}
                 vacia={dueno ? undefined : "Elige una opción"}
                 value={dueno}
@@ -222,7 +216,10 @@ function Campos({
             ) : (
               <input type="hidden" name="de_quien" value={dueno} />
             ))}
-          {tipo === "Gasto" && <PorCobrar contrapartes={datos.contrapartes} tipos={tiposContraparte} monto={monto} moneda={moneda} iniciales={inicial?.porCobrar} />}
+          {tipo !== "Transferencia" && dueno === COMPARTIDO && (
+            <RepartoMovimiento integrantes={miembros} predeterminado={datos.reparto} inicial={inicial?.reparto} hogar={hogar} titulares={origen?.titulares ?? []} moneda={moneda} />
+          )}
+          {tipo === "Gasto" && <PorCobrar contrapartes={datos.contrapartes} tipos={tiposContraparte} queda={deudas.length > 0 ? hogar : null} moneda={moneda} lineas={deudas} setLineas={setDeudas} nuevas={nuevas} setNuevas={setNuevas} />}
           <Campo id="notas" etiqueta="Notas (opcional)" maxLength={1000} defaultValue={inicial?.notas} />
           <details className="group">
             <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Más contexto (opcional)</summary>
@@ -236,34 +233,43 @@ function Campos({
   );
 }
 
+interface Deuda {
+  n: number;
+  monto: string;
+  inicial?: MovimientoInicial["porCobrar"][number];
+}
+
 /** EP-12 HU-03: lo que pagaste por alguien que no es del hogar. No cuenta como gasto tuyo. */
 function PorCobrar({
   contrapartes,
   tipos,
-  monto,
+  queda,
   moneda,
-  iniciales = [],
+  lineas,
+  setLineas,
+  nuevas,
+  setNuevas,
 }: {
   contrapartes: Datos["contrapartes"];
   tipos: [string, string][];
-  monto: string;
+  /** Lo que queda como gasto del hogar. */
+  queda: string | null;
   moneda: Moneda;
-  iniciales?: MovimientoInicial["porCobrar"];
+  lineas: Deuda[];
+  setLineas: (lineas: Deuda[]) => void;
+  nuevas: Nuevas;
+  setNuevas: (cambio: (antes: Nuevas) => Nuevas) => void;
 }) {
-  const [lineas, setLineas] = useState<{ n: number; monto: string; inicial?: MovimientoInicial["porCobrar"][number] }[]>(() => iniciales.map((x, i) => ({ n: i + 1, monto: x.monto, inicial: x })));
   const agregar = () => setLineas([...lineas, { n: (lineas.at(-1)?.n ?? 0) + 1, monto: "" }]);
-  const total = montoONada(monto);
-  const partes = lineas.map((l) => montoONada(l.monto));
-  const queda = lineas.length > 0 && total && partes.every((p) => p !== null) ? restarMontos(total, partes as string[]) : null;
   return (
-    <fieldset className="grid gap-3 rounded-lg border p-4">
+    <fieldset className="grid min-w-0 gap-3 rounded-lg border p-4">
       <legend className="px-1 text-sm font-medium">¿Alguien te debe una parte?</legend>
       {lineas.length === 0 && <p className="text-sm text-muted-foreground">Si pagaste por alguien que no es de tu hogar, anota cuánto te debe. Esa parte no cuenta como gasto tuyo.</p>}
       {lineas.map(({ n, monto: suyo, inicial }, i) => (
         <div key={n} role="group" aria-label={`Te deben, renglón ${i + 1}`} className="grid gap-4 border-b pb-4 sm:grid-cols-2">
           <input type="hidden" name="cxc" value={n} />
           {inicial && <input type="hidden" name={`cxc${n}_de`} value={inicial.de} />}
-          <SelectorContraparte prefijo={`cxc${n}`} etiqueta="Quién te debe" contrapartes={contrapartes} tipos={tipos} inicial={inicial?.contraparte} />
+          <SelectorContraparte prefijo={`cxc${n}`} etiqueta="Quién te debe" contrapartes={contrapartes} tipos={tipos} inicial={inicial?.contraparte} nuevas={nuevas} setNuevas={setNuevas} />
           <Campo
             id={`cxc${n}_monto`}
             etiqueta={`Cuánto te debe (${moneda})`}
@@ -275,7 +281,10 @@ function PorCobrar({
           />
           <Campo id={`cxc${n}_fecha`} etiqueta="Cuándo te paga (opcional)" type="date" defaultValue={inicial?.fecha} />
           <Campo id={`cxc${n}_notas`} etiqueta="Nota (opcional)" maxLength={500} defaultValue={inicial?.notas} />
-          <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => setLineas(lineas.filter((l) => l.n !== n))}>
+          <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => {
+              setLineas(lineas.filter((l) => l.n !== n));
+              setNuevas(({ [`cxc${n}`]: _, ...resto }) => resto);
+            }}>
             Quitar
           </Button>
         </div>

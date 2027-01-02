@@ -3,12 +3,10 @@ import { CamposReparto } from "@/components/campos-reparto";
 import { Formulario } from "@/components/formulario";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { listarMiembros, titularidadesActivas } from "@/modules/perfil-miembros/miembros";
-import { historialReglas } from "@/modules/reparto/reglas";
 import { desactivar, editar, reactivar } from "../acciones";
-import { AvisoRegla } from "../aviso-regla";
+import { AvisoReparto } from "../aviso-reparto";
 import { CamposMiembro } from "../campos-miembro";
 
 export const metadata = { title: "Editar miembro" };
@@ -19,10 +17,10 @@ export default async function PaginaMiembro({ params }: { params: Promise<{ id: 
   const datos = await conPerfil(async (db, p) => {
     const miembros = await listarMiembros(db, p.id);
     const miembro = miembros.find((m) => m.id === id);
-    return miembro && { miembro, miembros, reglas: await historialReglas(db, p.id), titularidades: await titularidadesActivas(db, p.id, id) };
+    return miembro && { miembro, miembros, titularidades: await titularidadesActivas(db, p.id, id) };
   });
   if (!datos) notFound();
-  const { miembro, miembros, reglas, titularidades } = datos;
+  const { miembro, miembros, titularidades } = datos;
   const activo = miembro.estado === "Activo";
   const principal = miembro.rol === "Principal";
   const actualPrincipal = miembros.find((m) => m.rol === "Principal")?.nombre;
@@ -72,7 +70,7 @@ export default async function PaginaMiembro({ params }: { params: Promise<{ id: 
                 <p className="text-sm">
                   {activo ? "Deja de aparecer al registrar movimientos, pero conserva su historia. Lo puedes reactivar después." : "Vuelve a aparecer al registrar movimientos y entra otra vez al reparto."}
                 </p>
-                <AvisoRegla hoy={hoy()} reglas={reglas} />
+                <AvisoReparto />
                 <Formulario accion={(activo ? desactivar : reactivar).bind(null, id)} boton={activo ? "Desactivar" : "Reactivar"} variante={activo ? "destructive" : "default"}>
                   <CamposReparto integrantes={integrantes} />
                 </Formulario>

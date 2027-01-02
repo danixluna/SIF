@@ -4,10 +4,9 @@ import { Formulario } from "@/components/formulario";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
-import { historialReglas, vigenteEn } from "@/modules/reparto/reglas";
+import { describirReparto, repartoPredeterminado } from "@/modules/reparto/reglas";
 import { obtenerUsuario } from "@/modules/usuario/usuario";
 import { guardarNombre } from "./acciones";
 
@@ -16,13 +15,12 @@ export const metadata = { title: "Perfil" };
 /** EP-1 HU-02 y HU-03. */
 export default async function PaginaPerfil({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const verInactivos = (await searchParams).inactivos === "1";
-  const { perfil, usuario, miembros, reglas } = await conPerfil(async (db, perfil) => ({
+  const { perfil, usuario, miembros, reparto } = await conPerfil(async (db, perfil) => ({
     perfil,
     usuario: await obtenerUsuario(db, perfil.usuarioId),
     miembros: await listarMiembros(db, perfil.id),
-    reglas: await historialReglas(db, perfil.id),
+    reparto: await repartoPredeterminado(db, perfil.id),
   }));
-  const vigente = vigenteEn(reglas, hoy());
   const inactivos = miembros.filter((m) => m.estado === "Inactivo").length;
   return (
     <>
@@ -78,11 +76,8 @@ export default async function PaginaPerfil({ searchParams }: { searchParams: Pro
           </CardAction>
         </CardHeader>
         <CardContent>
-          {vigente ? (
-            <>
-              <p>{vigente.partes.map((p) => `${p.nombre} ${p.porcentaje} %`).join(" · ")}</p>
-              <p className="text-sm text-muted-foreground">Vigente desde el {fechaLarga(vigente.vigenteDesde)}.</p>
-            </>
+          {reparto ? (
+            <p>{describirReparto(reparto)}</p>
           ) : (
             <p className="text-muted-foreground">Con una sola persona no hace falta. Se crea al agregar a alguien más.</p>
           )}

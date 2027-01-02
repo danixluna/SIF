@@ -6,7 +6,7 @@ import { Seleccion } from "@/components/seleccion";
 
 const VARIOS = "varios";
 
-/** HU-01: de una persona al 100 %, o mancomunada con la regla de reparto vigente como propuesta. */
+/** HU-01: de una persona al 100 %, o mancomunada con el reparto predeterminado como propuesta. */
 export function CamposTitulares({
   miembros,
   actuales,
