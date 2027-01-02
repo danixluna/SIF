@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const SECCIONES = [
+  { ruta: "/movimientos", nombre: "Movimientos" },
   { ruta: "/cuentas", nombre: "Cuentas" },
+  { ruta: "/por-cobrar", nombre: "Por cobrar" },
   { ruta: "/tarjetas", nombre: "Tarjetas" },
   { ruta: "/contrapartes", nombre: "Contrapartes" },
   { ruta: "/categorias", nombre: "Categorías" },

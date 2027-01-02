@@ -610,3 +610,10 @@ export const vwSaldoPorCobrar = pgView("vw_saldo_por_cobrar", {	perfilId: uuid("
 	saldoPorCobrar: numeric("saldo_por_cobrar", { precision: 19, scale:  4 }),
 	aDevolver: numeric("a_devolver", { precision: 19, scale:  4 }),
 }).existing();
+
+export const vwTransaccionParteMiembro = pgView("vw_transaccion_parte_miembro", {	perfilId: uuid("perfil_id"),
+	transaccionId: uuid("transaccion_id"),
+	miembroId: uuid("miembro_id"),
+	parte: numeric({ precision: 19, scale:  4 }),
+	esCobroTerceros: boolean("es_cobro_terceros"),
+}).existing();

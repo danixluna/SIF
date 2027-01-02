@@ -26,3 +26,13 @@ export function exigirFechaPasada(fecha: string, hoyEs: string): string {
 export function fechaLarga(fecha: string): string {
   return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", dateStyle: "long" }).format(new Date(`${fecha}T00:00:00Z`));
 }
+
+/** "10 mar 2027", para listas. */
+export function fechaCorta(fecha: string): string {
+  return new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${fecha}T00:00:00Z`));
+}
+
+/** Una marca de tiempo técnica (UTC) en la hora de la persona. */
+export function fechaHora(marca: string): string {
+  return new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, dateStyle: "medium", timeStyle: "short" }).format(new Date(marca));
+}

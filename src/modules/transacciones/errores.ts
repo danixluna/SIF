@@ -1,5 +1,5 @@
 /**
- * Traduce los rechazos de la base de datos (SQLSTATE propios, ver db/migrations/0006, 0009 y 0013) a mensajes
+ * Traduce los rechazos de la base de datos (SQLSTATE propios, ver db/migrations/0006, 0009, 0013 y 0014) a mensajes
  * para la persona, con el Id de la transacción a la que se enlaza cuando la base lo da.
  */
 const MENSAJES: Record<string, string> = {
@@ -29,6 +29,12 @@ const MENSAJES: Record<string, string> = {
   SIFT5: "El recibo no es de esa nómina.",
   SIFT6: "Ese producto está inactivo. Reactívalo antes de registrar movimientos.",
   SIFT7: "Esa tarjeta está inactiva. Elige otra o reactívala.",
+  SIFT8: "Esa tarjeta no carga a ese producto. Elige una que sí, o déjala vacía.",
+  SIFX4: "El cobro es mayor que lo que falta cobrar.",
+  SIFX5: "Ahí ya no hay nada pendiente de cobro.",
+  SIFX6: "El cobro debe entrar a una cuenta de la misma moneda que el gasto.",
+  SIFX7: "Lo que se dio por perdido ya no cambia.",
+  SIFX8: "Lo que te deben no puede sumar más que el gasto.",
 };
 
 export interface RechazoSif {

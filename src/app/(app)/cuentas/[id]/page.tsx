@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Campo } from "@/components/campo";
 import { Enlace } from "@/components/enlace";
@@ -7,6 +8,7 @@ import { Cifras, Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Seleccion } from "@/components/seleccion";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { esCero } from "@/lib/dinero";
 import { hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
@@ -47,8 +49,13 @@ export default async function PaginaCuenta({ params, searchParams }: { params: P
           {[TIPOS_CUENTA[cuenta.tipoCuenta], datos.institucion, titulares.length === 1 ? titulares[0]!.nombre : titulares.map((t) => `${t.nombre} ${t.porcentaje} %`).join(", ")].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <Seccion titulo="Saldo">
+      <Seccion titulo="Saldo" accion={<Enlace href={`/movimientos?cuenta=${id}`}>Ver movimientos</Enlace>}>
         <Cifras cifras={[["Total", cuenta.saldoActual], ["Reservado", datos.reservado], ["Disponible", datos.disponible]]} moneda={moneda} />
+        {activa && (
+          <Button asChild size="sm" className="w-fit">
+            <Link href={`/movimientos/nuevo?cuenta=${id}`}>Registrar movimiento</Link>
+          </Button>
+        )}
       </Seccion>
       <section className="grid gap-3">
         <div className="flex items-baseline justify-between gap-3">

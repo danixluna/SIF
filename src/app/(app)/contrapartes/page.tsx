@@ -2,6 +2,7 @@ import { Campo } from "@/components/campo";
 import { Enlace } from "@/components/enlace";
 import { FilaEditable } from "@/components/fila-editable";
 import { Formulario } from "@/components/formulario";
+import { Paginas } from "@/components/paginas";
 import { Seccion } from "@/components/seccion";
 import { Seleccion } from "@/components/seleccion";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,6 @@ export default async function PaginaContrapartes({ searchParams }: { searchParam
   const filtro = { buscar: consulta.buscar?.trim().slice(0, 100) || undefined, tipo: consulta.tipo || undefined, inactivas: consulta.inactivas === "1" };
   const pagina = /^[1-9]\d{0,5}$/.test(consulta.pagina ?? "") ? Number(consulta.pagina) : 1;
   const { filas, total } = await conPerfil((db, p) => listarContrapartes(db, p.id, { ...filtro, pagina }));
-  const paginas = Math.ceil(total / POR_PAGINA);
   const filtrando = Boolean(filtro.buscar || filtro.tipo);
   const irA = (n: number) =>
     `/contrapartes?${new URLSearchParams({ ...(filtro.buscar && { buscar: filtro.buscar }), ...(filtro.tipo && { tipo: filtro.tipo }), ...(filtro.inactivas && { inactivas: "1" }), pagina: String(n) })}`;
@@ -77,6 +77,7 @@ export default async function PaginaContrapartes({ searchParams }: { searchParam
                       </>
                     }
                   >
+                    {debe && <Enlace href="/por-cobrar">Ver lo que te debe</Enlace>}
                     <Formulario accion={editar.bind(null, c.id)} boton="Guardar cambios" variante="outline">
                       <Campos contraparte={c} prefijo={`${c.id}-`} />
                     </Formulario>
@@ -91,15 +92,7 @@ export default async function PaginaContrapartes({ searchParams }: { searchParam
         ) : (
           <p className="text-sm text-muted-foreground">{filtrando ? "Ninguna coincide con la búsqueda." : "Aún no hay contrapartes."}</p>
         )}
-        {paginas > 1 && (
-          <nav aria-label="Páginas" className="flex items-center gap-4 text-sm">
-            {pagina > 1 && <Enlace href={irA(pagina - 1)}>Anterior</Enlace>}
-            <span className="text-muted-foreground">
-              Página {pagina} de {paginas}
-            </span>
-            {pagina < paginas && <Enlace href={irA(pagina + 1)}>Siguiente</Enlace>}
-          </nav>
-        )}
+        <Paginas pagina={pagina} total={total} porPagina={POR_PAGINA} irA={irA} />
       </section>
     </>
   );

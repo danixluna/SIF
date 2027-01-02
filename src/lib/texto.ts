@@ -13,3 +13,6 @@ export function opcional(valor: string | null | undefined, campo: string, maximo
 }
 
 export const esUuid = (valor: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(valor);
+
+/** Para buscar sin distinguir mayúsculas ni acentos (RT-06); igual que sif.normalizar_nombre, la ñ no es n. */
+export const normalizar = (valor: string) => valor.normalize("NFD").replace(/[\u0300\u0301\u0308]/g, "").normalize("NFC").trim().toLowerCase();

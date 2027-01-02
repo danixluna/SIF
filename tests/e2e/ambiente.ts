@@ -5,7 +5,8 @@ export const BASE = "sif_e2e";
 export const PERSONA = { id: "11111111-1111-4111-8111-111111111111", correo: "luna@prueba.local", contrasena: "prueba-e2e" };
 /** Cada archivo de pruebas usa a su propia persona, para no depender del orden. */
 export const OTRA_PERSONA = { id: "22222222-2222-4222-8222-222222222222", correo: "alex@prueba.local", contrasena: "prueba-e2e" };
-export const PERSONAS = [PERSONA, OTRA_PERSONA];
+export const TERCERA_PERSONA = { id: "33333333-3333-4333-8333-333333333333", correo: "sam@prueba.local", contrasena: "prueba-e2e" };
+export const PERSONAS = [PERSONA, OTRA_PERSONA, TERCERA_PERSONA];
 
 export function urlBase(nombre = BASE): string {
   const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@127.0.0.1:5432/postgres");

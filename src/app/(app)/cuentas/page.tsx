@@ -7,11 +7,12 @@ import { Cifras, Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { esCero } from "@/lib/dinero";
+import { esCero, formatearMonto } from "@/lib/dinero";
 import { fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { resumenProductos, type ProductoListado, type Totales } from "@/modules/productos/resumen";
+import { listarPorCobrar } from "@/modules/reparto/porCobrar";
 import { tipoCambio } from "./acciones";
 
 export const metadata = { title: "Cuentas" };
@@ -67,12 +68,14 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   const { miembro: pedido, inactivas } = await searchParams;
   const verInactivas = inactivas === "1";
   const fecha = hoy();
-  const { miembros, miembro, resumen } = await conPerfil(async (db, p) => {
+  const { miembros, miembro, resumen, porCobrar } = await conPerfil(async (db, p) => {
     const miembros = (await listarMiembros(db, p.id)).filter((m) => m.estado === "Activo");
     const miembro = miembros.find((m) => m.id === pedido);
-    return { miembros, miembro, resumen: await resumenProductos(db, p.id, fecha, miembro?.id) };
+    return { miembros, miembro, resumen: await resumenProductos(db, p.id, fecha, miembro?.id), porCobrar: (await listarPorCobrar(db, p.id, fecha, { miembroId: miembro?.id })).totales };
   });
   const { productos, totales, hayDolares, tipoCambio: cambio } = resumen;
+  // C5: aparte del patrimonio.
+  const deben = porCobrar.filter((t) => !esCero(t.pendiente)).map((t) => formatearMonto(t.pendiente, t.moneda)).join(" y ");
   const visibles = productos.filter((p) => verInactivas || p.estado !== "Inactivo");
   const inactivos = productos.filter((p) => p.estado === "Inactivo").length;
   const sinInactivas = miembro ? `/cuentas?miembro=${miembro.id}` : "/cuentas";
@@ -80,9 +83,16 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Cuentas</h1>
-        <Button asChild size="sm">
-          <Link href="/cuentas/nueva">Nueva cuenta</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/cuentas/nueva">Nueva cuenta</Link>
+          </Button>
+          {productos.length > 0 && (
+            <Button asChild size="sm">
+              <Link href="/movimientos/nuevo">Registrar movimiento</Link>
+            </Button>
+          )}
+        </div>
       </div>
       <FiltroMiembro ruta="/cuentas" todos="Todo el hogar" miembros={miembros} actual={miembro?.id} mas={verInactivas ? { inactivas: "1" } : undefined} />
       {totales.map((t) => (
@@ -91,6 +101,11 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
           {miembro && <p className="text-sm text-muted-foreground">En lo mancomunado se cuenta solo su parte.</p>}
         </Seccion>
       ))}
+      {deben && (
+        <p className="text-sm">
+          {miembro ? `A ${miembro.nombre} le` : "Te"} deben {deben}, que no se suman a tu patrimonio. <Enlace href="/por-cobrar">Ver por cobrar</Enlace>
+        </p>
+      )}
       {hayDolares && (
         <Seccion titulo="Tipo de cambio">
           <p className="text-sm">

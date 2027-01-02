@@ -11,7 +11,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2">
           <span className="font-semibold text-primary">SIF</span>
-          <div className="order-last -mx-2.5 w-full sm:order-none sm:mx-0 sm:w-auto">
+          <div className="order-last -mx-2.5 w-full">
             <Navegacion />
           </div>
           <form action={salir} className="ml-auto">

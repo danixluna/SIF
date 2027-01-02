@@ -52,9 +52,22 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 22. **Tipo de cambio:** los totales en MXN de EP-3 HU-11 lo necesitan, así que se adelantó de EP-11 HU-08 solo su captura. Sin ninguno, los totales van por moneda.
 23. **Catálogo de instituciones (EP-3 HU-10):** lo que agrega un perfil lo ven todos. Solo se agrega (`sif.agregar_institucion`); nadie lo edita desde la app.
 
+24. **Transferencia entre monedas (RT-02, P-01):** se capturan los dos montos y el tipo de cambio es el que resulta, a 6 decimales. Con montos reales, ese redondeo puede mover el resultado más de 0.0001 (333.33 USD por 6,166.61 MXN), así que también se acepta cuando el tipo de cambio es justo el que resulta de los dos montos.
+25. **Resto del redondeo (S-2):** va a quien pagó. Si pagó una cuenta mancomunada, al Principal si es titular y, si no, a uno de ellos, siempre el mismo.
+26. **Cobro de algo que pagó una cuenta mancomunada (EP-12 HU-04):** el dinero es de sus titulares, según su porcentaje. Un cobro lleva siempre la categoría Reembolsos y no cuenta como ingreso de nadie (P-13g).
+27. **Moneda del cobro:** la misma que la del gasto. Si pagan en otra, se registra a una cuenta de la moneda del gasto y luego se transfiere.
+28. **Compartido sin regla vigente en la fecha:** se rechaza y se pide agregar una regla; no se reparte con una posterior.
+29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo.
+30. **Movimiento anterior al último Ajuste de la cuenta:** se acepta con un aviso, porque ese saldo quizá ya lo incluía.
+31. **Condonar (EP-12 HU-06)** es definitivo y pide una nota. El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
+
+### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
+
+- Revertir y corregir un movimiento (EP-10 HU-10 y HU-12): Sprint 4. Mientras tanto, se cuadra la cuenta. Las vistas ya descuentan las reversiones.
+- Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Movimientos planeados: con la primera que los genere.
+
 ### Qué quedó para después de EP-2 y EP-3
 
-- EP-2 HU-06 (elegir o crear una contraparte desde otra pantalla): con la primera pantalla que la use (Sprint 2).
 - Tarjetas de crédito y adicionales: la regla ya existe, pero cargan a una deuda, que se da de alta en EP-4 (Sprint 3).
 - Corregir un saldo inicial con reversión: EP-10 HU-12. Mientras tanto, se cuadra.
 - Recalcular el corte abierto al corregir titulares: cuando existan los cortes (EP-12).
