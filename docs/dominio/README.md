@@ -4,24 +4,24 @@ Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditor
 
 ## Versiones vigentes (2-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.11. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-7 (puntos 69 a 75). La U-8 y la U-9 (puntos 76 y 77) van en las versiones siguientes.
+Tabla 1.1 del Plan de Desarrollo v0.13. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) U-1 a U-9 (puntos 69 a 77) y W-1 a W-9 (puntos 78 a 86).
 
 | Documento | Versión vigente |
 |---|---|
-| Modelo de dominio | `Domain_v0.25.md` |
-| Modelo relacional | `ModeloRelacional_v0.17.md` |
-| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.14.md` (115 HU, 12 épicas) |
-| Épicas | `SIF_Epicas_MVP_v0.11.md` |
-| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.11.md` (CP-01 a CP-106, PM-01 a PM-09) |
-| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.10.md` |
-| Plan de desarrollo | `Plan_Desarrollo_v0.11.md` |
+| Modelo de dominio | `Domain_v0.27.md` |
+| Modelo relacional | `ModeloRelacional_v0.19.md` |
+| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.16.md` (115 HU, 12 épicas) |
+| Épicas | `SIF_Epicas_MVP_v0.13.md` |
+| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.13.md` (CP-01 a CP-114, PM-01 a PM-09) |
+| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.12.md` |
+| Plan de desarrollo | `Plan_Desarrollo_v0.13.md` |
 | Auditoría integral pre-desarrollo | `auditoria/Auditoria_SIF_Integral_2026-12-19.md` |
 
 Antes de trabajar, revisa en Dropbox si hay una versión más nueva que las de esta tabla.
 
-## Cómo se tradujo el Modelo v0.17 a SQL
+## Cómo se tradujo el Modelo v0.19 a SQL
 
-`db/migrations` sigue `ModeloRelacional_v0.17.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
+`db/migrations` sigue `ModeloRelacional_v0.19.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
 
 ### Puntos por confirmar con el dueño del producto
 
@@ -37,7 +37,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 8. **Una transferencia solo se revierte con la transferencia invertida** (0015, `SIFR4`), también entre cuentas de la misma moneda. Un Ajuste toca una sola cuenta: el tope de I-1 la daría por revertida y la otra cuenta quedaría mal. En general, una reversión usa los productos de la original en sentido contrario.
 
 9. **Signo de un Ajuste en una deuda (resuelto en 0017, falta el visto bueno de Luna):** se sigue a RT-02 y al Domain. Un Ajuste con la deuda como **destino** sube lo que se debe y como **origen** lo baja. Hasta 0016 el código hacía lo contrario, pero no había deudas registradas; si las hubiera con ajustes, la migración se detiene. Por lo mismo, un Ajuste que deshace una compra o una devolución de una deuda va del **mismo** lado que ella (`SIFR4`); en todo lo demás, del contrario.
-10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
+10. **Meta ligada a una transferencia entre monedas:** reemplazado por el punto 78.
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
 12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
 13. **Cambio de Principal (EP-1 HU-06):** quien lo tenía toma el rol que deja la otra persona.
@@ -76,7 +76,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 ### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
 
 - Revertir y corregir un movimiento (EP-10 HU-10 y HU-12) se adelantaron del Sprint 4. Falta lo que depende de otras épicas: capital de una inversión y signo de un Ajuste en una deuda (Sprint 3), y `CorteAsignado` de una reversión por Ajuste (Sprint 6).
-- Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Servicio ya está (Sprint 4).
+- Filtrar y ligar por nómina: con su épica. Servicio, meta y concepto ya están.
 
 ### Sprint 3: deudas, tarjetas de crédito e inversiones (EP-4 y EP-3 HU-08 y HU-09; 0017)
 
@@ -130,10 +130,25 @@ Luna pidió los signos de la lista y que el estado de cuenta se recalcule al cam
 76. **Moneda de un servicio (U-8; pedido de Luna, cambia U-5; 0022):** es la que cobra el proveedor, sin importar con qué se pague. Si la cuenta es de otra moneda, en cada pago se captura lo que salió y la pantalla dice el tipo de cambio que resulta, que no se guarda. Un pago planeado de esa cuenta es un estimado con el último tipo de cambio capturado, y al confirmarlo se pide lo que salió. Los servicios que ya existían conservan su cifra en la moneda de su cuenta: se corrigen al editarlos.
 77. **Último pago de un servicio (U-9; pedido de Luna; 0023):** al crearlo se puede dar la fecha del último pago en vez de la del próximo; el siguiente se cuenta desde ahí, sin proponer otra vez el que ya se hizo. SIF busca gastos sin servicio a una semana o menos de esa fecha y ofrece enlazar uno; es opcional y no crea ni cambia montos ni saldos. El gasto enlazado hereda la necesidad del servicio. También se puede al editar un servicio que aún no tiene pagos.
 
+### Sprint 5: metas y presupuesto (EP-8 y EP-9; decisiones W-1 a W-9, 2-ene-2027; 0024)
+
+Las eligió Claude donde los documentos no dicen cómo; quedan por confirmar:
+
+78. **Moneda de una meta (W-1):** es la de su destino; sin destino, pesos. El acumulado suma lo que llegó al destino o salió de él, en esa moneda. No cambia cuando la meta ya tiene movimientos.
+79. **Cuentas y fechas de lo planeado (W-2):** una aportación programada guarda de qué cuenta sale. Un concepto guarda de dónde sale (o a dónde llega), a dónde va si es ahorro, y su primera fecha; "solo este mes" evita que se copie al siguiente. Las cuentas son opcionales, pero hacen falta para generar sus planeadas.
+80. **Lo esperado de un concepto (W-3):** el monto es el de cada vez, en pesos; lo esperado del mes es ese monto por las veces que toca. Los dólares se suman al tipo de cambio de su día o al más cercano; sin ninguno, SIF avisa cuáles faltan. Un concepto de servicio toma sus fechas del servicio.
+81. **Cerrar el mes (W-4):** solo cuando ya terminó. Cada planeada pendiente se anula o se pasa al mes siguiente, a su mismo concepto o a uno que no se repite; si ese mes no tiene presupuesto, se crea copiando el que se cierra. La planeada conserva su ocurrencia y el mes que la recibe espera también su monto. Un movimiento no se liga a un concepto de un mes cerrado ni se quita de él.
+82. **Disponible (W-5):** ingresos − gastos − pagos de deudas − ahorro, planeado y real. Liquidación es lo que se debe hoy más lo ya pagado en el mes, así que pagarla no cambia el plan. Si las compras con una tarjeta ya están planeadas como gastos, su pago se cuenta otra vez; SIF lo advierte y no lo descuenta.
+83. **Dónde cuenta un movimiento sin concepto (W-6):** un gasto o un ingreso cuenta solo en el concepto de su categoría: antes el de su subcategoría que el de la categoría, y antes el de su miembro que el del hogar. Si hay empate no cuenta en ninguno y se ve aparte, hasta que la persona elige. Nunca cuenta en dos.
+84. **Estados de una meta (W-7):** planeada pasa a Activa o Cancelada; Activa, a Pausada, Cumplida o Cancelada; Pausada, a Activa, Cumplida o Cancelada; Cumplida y Cancelada, a Activa. Solo se marca Cumplida si ya llegó al objetivo. Fuera de Activa, su concepto deja de contar en los presupuestos abiertos, desde el mes en curso.
+85. **Servicios en el presupuesto (W-8):** los servicios activos que toca pagar en el mes y no están en el plan se agregan todos con un botón.
+86. **Generar planeadas (W-9):** se generan todas las del presupuesto o las de un concepto. Las fechas que ya pasaron no se anotan: SIF dice cuántas son. También dice a qué conceptos les falta la cuenta.
+
+Límite conocido: lo que se pasa de un servicio al mes siguiente se ve en lo planeado de ese mes, pero no aumenta lo que espera su renglón.
+
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 
 - Recalcular el corte abierto al corregir titulares: cuando existan los cortes (EP-12).
-- El pago mínimo en el presupuesto: con EP-9.
 
 ## Qué falta del Sprint 0
 

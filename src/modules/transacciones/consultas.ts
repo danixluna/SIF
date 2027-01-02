@@ -10,8 +10,10 @@ import { adjuntosDe } from "@/modules/adjuntos/adjuntos";
 import { comprasMeses } from "@/modules/deudas/comprasMeses";
 import { tipoCambioEn } from "@/modules/productos/tipoCambio";
 import { etiquetasDe, opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
+import { opcionesMeta } from "@/modules/metas/vinculo";
+import { opcionesConcepto } from "@/modules/presupuesto/vinculo";
 import { opcionesServicio } from "@/modules/servicios/vinculo";
-import { PUEDE_CAMBIAR_SERVICIO } from "./movimientos";
+import { PUEDE_CAMBIAR_SERVICIO, PUEDE_CAMBIAR_VINCULO } from "./movimientos";
 import { arbolCategorias } from "@/modules/perfil-miembros/categorias";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { repartoDe, repartoPredeterminado } from "@/modules/reparto/reglas";
@@ -91,6 +93,8 @@ export async function opcionesMovimiento(db: Db, perfilId: string, usados: (stri
     /** El predeterminado de lo compartido. */
     reparto: await repartoPredeterminado(db, perfilId),
     servicios: await opcionesServicio(db, perfilId, hoy),
+    metas: await opcionesMeta(db, perfilId),
+    conceptos: await opcionesConcepto(db, perfilId),
     /** El último, para estimar un pago que sale de una cuenta en otra moneda. */
     tipoCambio: await tipoCambioEn(db, perfilId, hoy),
     etiquetas: (await opcionesEtiqueta(db, perfilId)).map((e) => e.nombre),
@@ -215,6 +219,8 @@ export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovim
     etiqueta ? sql`EXISTS (SELECT 1 FROM transaccion_etiqueta x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id AND x.etiqueta_id = ${etiqueta}::uuid)` : undefined,
     f.sinPlaneados ? sql`t.estado_transaccion <> 'Planeada'` : undefined,
     f.vinculo === "servicio" ? sql`t.servicio_id IS NOT NULL` : undefined,
+    f.vinculo === "meta" ? sql`t.meta_financiera_id IS NOT NULL` : undefined,
+    f.vinculo === "presupuesto" ? sql`t.concepto_presupuestal_id IS NOT NULL` : undefined,
     f.vinculo === "cobro" ? sql`t.cuenta_por_cobrar_id IS NOT NULL` : undefined,
     f.vinculo === "porCobrar"
       ? sql`EXISTS (SELECT 1 FROM cuenta_por_cobrar x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id)`
@@ -302,6 +308,12 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string, ho
     /** El servicio que se paga (HU-06), y si todavía se puede cambiar. */
     servicio: (await consulta<{ id: string; nombre: string; importe: string; moneda: Moneda }>(sql`SELECT s.id::text, s.nombre, s.importe_actual::text AS importe, s.moneda FROM servicio s WHERE s.perfil_id = ${perfilId} AND s.id = ${t!.servicioId}::uuid`))[0],
     cambiaServicio: (await consulta<{ v: boolean }>(sql`SELECT ${PUEDE_CAMBIAR_SERVICIO} AS v FROM transaccion WHERE perfil_id = ${perfilId} AND id = ${id}::uuid`))[0]!.v,
+    /** La meta a la que suma o de la que resta, y el renglón del presupuesto en el que cuenta, si se eligió. */
+    meta: (await consulta<{ id: string; nombre: string }>(sql`SELECT g.id::text, g.nombre FROM meta_financiera g WHERE g.perfil_id = ${perfilId} AND g.id = ${t!.metaFinancieraId}::uuid`))[0],
+    concepto: (await consulta<{ id: string; nombre: string; periodo: string; abierto: boolean }>(sql`
+      SELECT c.id::text, c.nombre, p.periodo, p.estado = 'Abierto' AS abierto FROM concepto_presupuestal c JOIN presupuesto p ON p.perfil_id = c.perfil_id AND p.id = c.presupuesto_id
+       WHERE c.perfil_id = ${perfilId} AND c.id = ${t!.conceptoPresupuestalId}::uuid`))[0],
+    cambiaVinculo: (await consulta<{ v: boolean }>(sql`SELECT ${PUEDE_CAMBIAR_VINCULO} AS v FROM transaccion WHERE perfil_id = ${perfilId} AND id = ${id}::uuid`))[0]!.v,
     etiquetas: await etiquetasDe(db, perfilId, id),
     adjuntos: await adjuntosDe(db, perfilId, id),
     partes: await consulta<{ nombre: string; parte: string }>(sql`

@@ -10,7 +10,7 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 Sprint 4 completo: perfil, miembros, categorías, reparto, contrapartes, cuentas, apartados, tarjetas, movimientos (planeados, con devoluciones, correcciones, etiquetas y archivos), cuentas por cobrar, deudas, inversiones y servicios. Sigue el Sprint 5.
+🚧 Sprint 5 completo: perfil, miembros, categorías, reparto, contrapartes, cuentas, apartados, tarjetas, movimientos (planeados, con devoluciones, correcciones, etiquetas y archivos), cuentas por cobrar, deudas, inversiones, servicios, metas y presupuesto. Sigue el Sprint 6.
 
 ## Stack
 

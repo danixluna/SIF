@@ -7,6 +7,7 @@ import { Formulario } from "@/components/formulario";
 import { Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Seleccion } from "@/components/seleccion";
+import { SelectorConcepto, SelectorMeta } from "@/components/selector-plan";
 import { SelectorEtiquetas } from "@/components/selector-etiquetas";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,9 @@ import { aceptaCategoria, ESTADOS, TIPOS } from "@/modules/transacciones/catalog
 import { detalleMovimiento, nombreTarjeta, opcionesCategoria } from "@/modules/transacciones/consultas";
 import { avisoDisponible } from "@/modules/transacciones/movimientos";
 import { opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
+import { opcionesMeta } from "@/modules/metas/vinculo";
+import { soloMes } from "@/modules/presupuesto/catalogos";
+import { opcionesConcepto } from "@/modules/presupuesto/vinculo";
 import { opcionesServicio } from "@/modules/servicios/vinculo";
 import { anular, borrar, clasificar } from "../acciones";
 import { CamposContexto } from "../campos-contexto";
@@ -46,10 +50,10 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
   const mensaje = listo && Object.hasOwn(LISTO, listo) ? LISTO[listo] : undefined;
   const datos = await conPerfil(async (db, p) => {
     const m = await detalleMovimiento(db, p.id, id);
-    return m && { m, servicios: m.cambiaServicio ? await opcionesServicio(db, p.id, hoy()) : [], usadas: (await opcionesEtiqueta(db, p.id)).map((e) => e.nombre), categorias: await opcionesCategoria(db, p.id), aviso: mensaje && m.fila.productoOrigenId ? await avisoDisponible(db, p.id, m.fila.productoOrigenId) : undefined };
+    return m && { m, servicios: m.cambiaServicio ? await opcionesServicio(db, p.id, hoy()) : [], metas: m.cambiaVinculo ? await opcionesMeta(db, p.id) : [], conceptos: m.cambiaVinculo && (!m.concepto || m.concepto.abierto) ? await opcionesConcepto(db, p.id) : [], usadas: (await opcionesEtiqueta(db, p.id)).map((e) => e.nombre), categorias: await opcionesCategoria(db, p.id), aviso: mensaje && m.fila.productoOrigenId ? await avisoDisponible(db, p.id, m.fila.productoOrigenId) : undefined };
   });
   if (!datos) notFound();
-  const { m, categorias, servicios, usadas, aviso } = datos;
+  const { m, categorias, servicios, metas, conceptos, usadas, aviso } = datos;
   const { fila } = m;
   const quienes = m.titulares.map((t) => (m.titulares.length === 1 ? t.nombre : `${t.nombre} ${t.porcentaje} %`)).join(", ");
   const renglones = (
@@ -84,6 +88,8 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
           </>
         ),
       ],
+      ["Meta", m.meta && <><Enlace href={`/metas/${m.meta.id}`}>{m.meta.nombre}</Enlace>{fila.sentidoMeta === "Retiro" ? ", retiro" : ", aportación"}</>],
+      ["Presupuesto", m.concepto && <><Enlace href={`/presupuesto/conceptos/${m.concepto.id}`}>{m.concepto.nombre}</Enlace>, {soloMes(m.concepto.periodo)}</>],
       ["Cobro de", m.gasto && <Enlace href={`/movimientos/${m.gasto.id}`}>El gasto del {fechaCorta(m.gasto.fecha)}</Enlace>],
       ["Notas", m.notas && <span className="whitespace-pre-line">{m.notas}</span>],
     ] as [string, ReactNode][]
@@ -249,6 +255,19 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
               servicios={m.servicio && !servicios.some((s) => s.id === m.servicio!.id) ? [...servicios, { ...m.servicio, proximos: [] }] : servicios}
               actual={m.servicio && { servicioId: m.servicio.id, ocurrencia: fila.fechaOcurrencia ?? "" }}
             />
+          )}
+          {m.cambiaVinculo && !m.esCobro && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectorMeta
+                metas={m.meta && !metas.some((x) => x.id === m.meta!.id) ? [...metas, { ...m.meta, activa: false, destinoId: null }] : metas}
+                tipo={m.tipo}
+                sale={fila.productoOrigenId ?? ""}
+                llega={fila.productoDestinoId ?? ""}
+                inicial={m.meta?.id ?? ""}
+                sentidoInicial={fila.sentidoMeta}
+              />
+              {!m.servicio && <SelectorConcepto conceptos={conceptos} tipo={m.tipo} fecha={m.fecha} actual={m.concepto?.abierto ? m.concepto : undefined} />}
+            </div>
           )}
           {m.tipo !== "Ajuste" && <CamposContexto inicial={fila} heredada={m.servicio && fila.necesidadPercibida} />}
           <Campo id="notas" etiqueta="Notas" maxLength={1000} defaultValue={fila.notas ?? ""} required={m.tipo === "Ajuste"} />

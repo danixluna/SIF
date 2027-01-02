@@ -12,6 +12,7 @@ import { ErrorSif } from "@/lib/errores";
 import { exigirFechaPasada, fechaCorta } from "@/lib/fechas";
 import { esUuid, opcional } from "@/lib/texto";
 import { etiquetasDe, guardarEtiquetas } from "@/modules/etiquetas/etiquetas";
+import { conservarMeta } from "@/modules/metas/vinculo";
 import { registrarCobro } from "@/modules/reparto/porCobrar";
 import { mismoReparto, repartoDe, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { registrarTransaccion, type NuevaTransaccion } from "./confirmarTransaccion";
@@ -279,6 +280,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   await revertirLoQueQueda(db, perfilId, o, hoy);
 
   const heredado = nueva.tipo === fila.tipo ? tomar(fila, [...VINCULOS, "origenOcurrencia", "fechaOcurrencia"]) : {};
+  if (nueva.tipo === fila.tipo) Object.assign(heredado, await conservarMeta(db, perfilId, fila, nueva));
   const correcto = await registrarTransaccion(
     db,
     { ...nueva, ...heredado, soloReferencia: fila.soloReferencia, transaccionCorregidaId: id },

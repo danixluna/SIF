@@ -27,6 +27,11 @@ const leerContexto = (datos: FormData) => ({
 /** Lo que envía <SelectorEtiquetas>; nada si el formulario no lo lleva. */
 const leerEtiquetas = (datos: FormData) => (datos.has("con_etiquetas") ? [...datos.getAll("etiqueta").map(String), texto(datos, "etiqueta_nueva")] : undefined);
 const leerServicio = (datos: FormData) => (datos.has("servicio") ? { servicioId: texto(datos, "servicio"), ocurrencia: texto(datos, "ocurrencia") } : undefined);
+/** Lo que envían <SelectorMeta> y <SelectorConcepto>; nada si el formulario no los lleva. */
+const leerPlan = (datos: FormData) => ({
+  meta: datos.has("meta") ? { metaId: texto(datos, "meta"), sentido: texto(datos, "sentido_meta") } : undefined,
+  concepto: datos.has("concepto") ? { conceptoId: texto(datos, "concepto") } : undefined,
+});
 
 /** EP-12 HU-02: lo que envía <RepartoMovimiento>; nada si se usa el predeterminado. */
 const leerReparto = (datos: FormData) => {
@@ -40,6 +45,7 @@ const leerMovimiento = (datos: FormData): NuevoMovimiento => ({
   tipo: texto(datos, "tipo"),
   planeado: texto(datos, "planeado") === "1",
   servicio: leerServicio(datos),
+  ...leerPlan(datos),
   productoId: texto(datos, "cuenta"),
   destinoId: texto(datos, "destino"),
   sentido: texto(datos, "sentido"),
@@ -157,8 +163,8 @@ export async function quitarArchivo(id: string, adjuntoId: string): Promise<Esta
 
 /** HU-05, HU-06 y HU-13. */
 export async function clasificar(id: string, _: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {
-  const resultado = await intentar(() => conPerfil((db, p) => clasificarMovimiento(db, p.id, id, { ...leerContexto(datos), categoriaId: texto(datos, "categoria"), servicio: leerServicio(datos) })), "Guardado.");
-  revalidatePath("/movimientos", "layout");
+  const resultado = await intentar(() => conPerfil((db, p) => clasificarMovimiento(db, p.id, id, { ...leerContexto(datos), categoriaId: texto(datos, "categoria"), servicio: leerServicio(datos), ...leerPlan(datos) })), "Guardado.");
+  revalidatePath("/", "layout");
   return resultado;
 }
 

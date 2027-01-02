@@ -146,6 +146,10 @@ export const conceptoPresupuestal = pgTable("concepto_presupuestal", {
 	servicioId: uuid("servicio_id"),
 	deudaId: uuid("deuda_id"),
 	modalidadDeuda: modalidadDeuda("modalidad_deuda"),
+	fechaInicio: date("fecha_inicio"),
+	fechaFin: date("fecha_fin"),
+	productoId: uuid("producto_id"),
+	destinoProductoId: uuid("destino_producto_id"),
 });
 
 export const contraparte = pgTable("contraparte", {
@@ -336,6 +340,8 @@ export const metaFinanciera = pgTable("meta_financiera", {
 	fechaInicioAportacion: date("fecha_inicio_aportacion"),
 	fechaFinAportacion: date("fecha_fin_aportacion"),
 	montoSugerido: numeric("monto_sugerido", { precision: 19, scale:  4 }),
+	moneda: moneda().default('MXN').notNull(),
+	origenProductoId: uuid("origen_producto_id"),
 });
 
 export const miembro = pgTable("miembro", {
