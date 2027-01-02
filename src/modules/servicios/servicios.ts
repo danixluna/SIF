@@ -154,6 +154,11 @@ export async function editarServicio(db: Db, perfilId: string, id: string, datos
   const antes = await obtener(db, perfilId, id);
   const ultimoPago = datos.ultimoPago ?? (antes.fechaPagoHecha && antes.fechaPago === datos.fechaPago);
   await db.update(servicio).set(await leer(db, perfilId, { ...datos, ultimoPago }, hoy)).where(suyo(perfilId, id));
+  // En los presupuestos abiertos, su renglón sigue sus fechas; el monto de cada mes lo decide la persona (EP-9).
+  await db.execute(sql`
+    UPDATE concepto_presupuestal c SET fecha_inicio = s.fecha_pago, periodicidad = s.periodicidad FROM servicio s, presupuesto p
+     WHERE c.perfil_id = ${perfilId} AND c.servicio_id = ${id}::uuid AND s.perfil_id = c.perfil_id AND s.id = c.servicio_id
+       AND p.perfil_id = c.perfil_id AND p.id = c.presupuesto_id AND p.estado = 'Abierto' AND p.periodo >= ${hoy.slice(0, 7)} AND (c.fecha_inicio, c.periodicidad) IS DISTINCT FROM (s.fecha_pago, s.periodicidad)`);
   await ligarUltimoPago(db, perfilId, id, datos);
 }
 

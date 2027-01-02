@@ -33,6 +33,8 @@ export function contarCambio(c: CambioBitacora, moneda: Moneda, categorias: Map<
   if (antes.monto_esperado !== despues.monto_esperado) esperado.push(`Se cambió el monto: antes ${formatearMonto(antes.monto_esperado!, moneda)}, ahora ${formatearMonto(despues.monto_esperado!, moneda)}.`);
   if (["producto_origen_id", "producto_destino_id", "tarjeta_id", "contraparte_id", "ambito", "responsable_miembro_id"].some((x) => (antes[x] ?? null) !== (despues[x] ?? null))) esperado.push("Se cambió la cuenta, la contraparte o de quién es.");
   if ((antes.servicio_id ?? null) !== (despues.servicio_id ?? null)) esperado.push(despues.servicio_id ? "Se ligó a un servicio." : "Se quitó de su servicio.");
+  for (const [campo, a, de] of [["meta_financiera_id", "a una meta", "su meta"], ["concepto_presupuestal_id", "a un renglón del presupuesto", "su renglón del presupuesto"]] as const)
+    if ((antes[campo] ?? null) !== (despues[campo] ?? null)) esperado.push(despues[campo] ? `Se ligó ${a}.` : `Se quitó de ${de}.`);
   const nombre = (campo: string, valor: string | null | undefined) =>
     !valor ? "vacío" : campo === "categoria_id" ? (categorias.get(valor) ?? "otra categoría") : `${CATALOGOS[campo]?.[valor] ?? valor}`;
   return esperado.concat(Object.keys(CAMPOS)

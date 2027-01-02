@@ -13,6 +13,8 @@ import { esUuid, leerEntero, obligatorio, opcional } from "@/lib/texto";
 import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
 import { leerReparto, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { leerVinculo, type VinculoServicio } from "@/modules/servicios/vinculo";
+import { leerMeta, SIN_META, type VinculoMeta } from "@/modules/metas/vinculo";
+import { leerConcepto, SIN_CONCEPTO, type VinculoConcepto } from "@/modules/presupuesto/vinculo";
 import { guardarEtiquetas } from "@/modules/etiquetas/etiquetas";
 import { COMPARTIDO, DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS, TIPOS, type Tipo } from "./catalogos";
 import { registrarTransaccion, type Hijas, type NuevaTransaccion } from "./confirmarTransaccion";
@@ -35,6 +37,10 @@ export interface NuevoMovimiento extends Contexto {
   planeado?: boolean;
   /** Gasto: el servicio que se paga (HU-06). */
   servicio?: VinculoServicio;
+  /** Ingreso y transferencia: la meta a la que suma o de la que resta (EP-8 HU-09). */
+  meta?: VinculoMeta;
+  /** El concepto del presupuesto en el que cuenta. Sin él, lo decide su categoría (W-6). */
+  concepto?: VinculoConcepto;
   /** El de un ingreso, gasto o ajuste; en una transferencia, de dónde sale. */
   productoId: string;
   /** Transferencia: a dónde llega. */
@@ -93,7 +99,7 @@ export async function leerProducto(db: Db, perfilId: string, id: string | undefi
 }
 
 /** Activa y del perfil. Que aplique al tipo de movimiento lo cuida la base (SIFT3, SIFT4). */
-async function leerCategoria(db: Db, perfilId: string, id: string | undefined): Promise<string> {
+export async function leerCategoria(db: Db, perfilId: string, id: string | undefined): Promise<string> {
   const [c] = id && esUuid(id)
     ? await db.select({ estado: categoria.estado }).from(categoria).where(and(eq(categoria.perfilId, perfilId), eq(categoria.id, id)))
     : [];
@@ -103,7 +109,7 @@ async function leerCategoria(db: Db, perfilId: string, id: string | undefined): 
 }
 
 /** HU-11: de una persona, o compartido. */
-async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undefined): Promise<Pick<NuevaTransaccion, "ambito" | "responsableMiembroId">> {
+export async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undefined): Promise<Pick<NuevaTransaccion, "ambito" | "responsableMiembroId">> {
   if (deQuien === COMPARTIDO) return { ambito: "Compartido" };
   const [m] = deQuien && esUuid(deQuien)
     ? await db.select({ nombre: miembro.nombre, estado: miembro.estado }).from(miembro).where(and(eq(miembro.perfilId, perfilId), eq(miembro.id, deQuien))).for("share")
@@ -214,6 +220,12 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
     Object.assign(fila, vinculo.fila, { contraparteId: fila.contraparteId ?? vinculo.proveedorId });
   }
 
+  const meta = await leerMeta(db, perfilId, datos.meta, fila);
+  if (meta) Object.assign(fila, meta);
+  const concepto = await leerConcepto(db, perfilId, datos.concepto);
+  if (concepto && fila.servicioId) throw new ErrorSif("El pago de un servicio ya cuenta en el presupuesto del servicio. Elige uno de los dos.");
+  if (concepto) Object.assign(fila, concepto);
+
   return { fila, porCobrar, reparto, meses };
 }
 
@@ -235,21 +247,24 @@ export async function registrarMovimiento(db: Db, perfilId: string, datos: Nuevo
   return { id, monto: (fila.montoReal ?? fila.montoEsperado)!, moneda: fila.moneda!, aviso: fila.productoOrigenId && !planeado ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }
 
-/** Si se puede cambiar de servicio: un gasto que no corrige a otro, ni se ha corregido o deshecho (RT-05, R-1). */
-export const PUEDE_CAMBIAR_SERVICIO = sql`(transaccion.tipo = 'Gasto' AND transaccion.estado_transaccion <> 'Anulada' AND transaccion.transaccion_corregida_id IS NULL AND transaccion.transaccion_revertida_id IS NULL
+/** Si se puede cambiar a qué está ligado: no corrige a otro, ni se ha corregido o deshecho (RT-05, R-1). */
+export const PUEDE_CAMBIAR_VINCULO = sql`(transaccion.estado_transaccion <> 'Anulada' AND transaccion.transaccion_corregida_id IS NULL AND transaccion.transaccion_revertida_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM transaccion r WHERE r.perfil_id = transaccion.perfil_id AND transaccion.id IN (r.transaccion_revertida_id, r.transaccion_corregida_id)))`;
+export const PUEDE_CAMBIAR_SERVICIO = sql`(transaccion.tipo = 'Gasto' AND ${PUEDE_CAMBIAR_VINCULO})`;
 
 /**
  * HU-05, HU-06 y HU-13: lo que no mueve saldos se puede cambiar después y queda en la bitácora.
  * Un ajuste no lleva categoría, y un cobro conserva la suya (EP-12 HU-04). Con un servicio, la necesidad es la del servicio.
  */
-export async function clasificarMovimiento(db: Db, perfilId: string, id: string, datos: Contexto & { categoriaId?: string; servicio?: VinculoServicio }): Promise<void> {
+export async function clasificarMovimiento(db: Db, perfilId: string, id: string, datos: Contexto & { categoriaId?: string; servicio?: VinculoServicio; meta?: VinculoMeta; concepto?: VinculoConcepto }): Promise<void> {
   const delPerfil = and(eq(transaccion.perfilId, perfilId), eq(transaccion.id, id));
   const [t] = esUuid(id)
     ? await db
         .select({
           tipo: transaccion.tipo, estado: transaccion.estadoTransaccion, categoriaId: transaccion.categoriaId, cobro: transaccion.cuentaPorCobrarId, servicioId: transaccion.servicioId,
           ocurrencia: transaccion.fechaOcurrencia, necesidad: transaccion.necesidadPercibida, cambiaServicio: sql<boolean>`${PUEDE_CAMBIAR_SERVICIO}`,
+          cambiaVinculo: sql<boolean>`${PUEDE_CAMBIAR_VINCULO}`, metaId: transaccion.metaFinancieraId, sentido: transaccion.sentidoMeta, conceptoId: transaccion.conceptoPresupuestalId,
+          productoOrigenId: transaccion.productoOrigenId, productoDestinoId: transaccion.productoDestinoId,
         })
         .from(transaccion).where(delPerfil).for("update")
     : [];
@@ -261,6 +276,17 @@ export async function clasificarMovimiento(db: Db, perfilId: string, id: string,
     if (!t.cambiaServicio) throw new ErrorSif(t.tipo === "Gasto" ? "Este gasto ya se corrigió o se deshizo: su servicio no cambia." : "Solo un gasto se liga a un servicio.");
     Object.assign(contexto, (await leerVinculo(db, perfilId, datos.servicio))?.fila ?? { servicioId: null, origenOcurrencia: null, fechaOcurrencia: null });
   } else if (t.servicioId) contexto.necesidadPercibida = t.necesidad;
+  if (datos.meta && ((datos.meta.metaId || null) !== t.metaId || (datos.meta.metaId && datos.meta.sentido && datos.meta.sentido !== t.sentido))) {
+    if (!t.cambiaVinculo) throw new ErrorSif("Este movimiento ya se corrigió o se deshizo: su meta no cambia.");
+    Object.assign(contexto, (await leerMeta(db, perfilId, datos.meta, t)) ?? SIN_META);
+  }
+  if (datos.concepto && (datos.concepto.conceptoId || null) !== t.conceptoId) {
+    if (!t.cambiaVinculo) throw new ErrorSif("Este movimiento ya se corrigió o se deshizo: su lugar en el presupuesto no cambia.");
+    const concepto = await leerConcepto(db, perfilId, datos.concepto);
+    if (concepto && (contexto.servicioId === undefined ? t.servicioId : contexto.servicioId)) throw new ErrorSif("El pago de un servicio ya cuenta en el presupuesto del servicio. Elige uno de los dos.");
+    // Lo generado desde su concepto deja de ser una de sus fechas; si es de un servicio, sigue siendo uno de sus pagos.
+    Object.assign(contexto, concepto ?? { ...SIN_CONCEPTO, ...(t.conceptoId && !contexto.servicioId && { origenOcurrencia: null, fechaOcurrencia: null }) });
+  } else if (contexto.servicioId && t.conceptoId) Object.assign(contexto, SIN_CONCEPTO);
   const cambia = t.tipo !== "Ajuste" && !t.cobro && datos.categoriaId !== t.categoriaId;
   await db.update(transaccion).set({ ...contexto, ...(cambia && { categoriaId: await leerCategoria(db, perfilId, datos.categoriaId) }) }).where(delPerfil);
   if (datos.etiquetas) await guardarEtiquetas(db, perfilId, id, datos.etiquetas);

@@ -13,7 +13,7 @@ export const metadata = { title: "Registrar movimiento" };
 
 /** EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-03. */
 export default async function PaginaNuevoMovimiento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { tipo, cuenta, destino, planeado, servicio } = await searchParams;
+  const { tipo, cuenta, destino, planeado, servicio, meta } = await searchParams;
   const datos = await conPerfil((db, p) => opcionesMovimiento(db, p.id));
   // EP-5 HU-06: abre con lo del servicio, para revisarlo antes de guardar.
   const s = datos.servicios.find((x) => x.id === servicio);
@@ -29,11 +29,12 @@ export default async function PaginaNuevoMovimiento({ searchParams }: { searchPa
     servicio: s.id,
     ocurrencia: proximo,
   };
+  const deMeta = datos.metas.find((m) => m.id === meta);
   const comunes = { datos, tiposContraparte: opciones(TIPOS_CONTRAPARTE), hoy: hoy(), planeadoInicial: planeado === "1" };
   return (
     <>
       <div className="grid gap-1">
-        {s ? <Enlace href={`/servicios/${s.id}`}>{s.nombre}</Enlace> : <Enlace href="/movimientos">Movimientos</Enlace>}
+        {s ? <Enlace href={`/servicios/${s.id}`}>{s.nombre}</Enlace> : deMeta ? <Enlace href={`/metas/${deMeta.id}`}>{deMeta.nombre}</Enlace> : <Enlace href="/movimientos">Movimientos</Enlace>}
         <h1 className="text-2xl font-semibold">{s ? `Pago de ${s.nombre}` : "Registrar movimiento"}</h1>
         <p className="text-muted-foreground">Algo que ya pasó, y cambia el saldo de tus cuentas, o algo que va a pasar.</p>
       </div>
@@ -44,6 +45,7 @@ export default async function PaginaNuevoMovimiento({ searchParams }: { searchPa
         <FormularioMovimiento
           {...comunes}
           tipoInicial={tipo && Object.hasOwn(TIPOS, tipo) ? (tipo as Tipo) : "Gasto"}
+          metaInicial={datos.metas.find((m) => m.id === meta)?.id}
           destinoInicial={datos.productos.find((p) => p.id === destino)?.id}
           cuentaInicial={datos.productos.find((p) => p.id === cuenta)?.id ?? (datos.productos.length === 1 && !destino ? datos.productos[0]!.id : "")}
         />

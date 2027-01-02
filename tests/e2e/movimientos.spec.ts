@@ -39,6 +39,8 @@ test("registrar, clasificar y buscar movimientos, y cobrar lo que deben", async 
   // HU-01 y HU-11, con una contraparte nueva (EP-2 HU-06). El tipo, la cuenta y la fecha se conservan para el siguiente.
   await ir("Cuentas");
   await page.getByRole("link", { name: "Cartera" }).click();
+  // En la lista de cuentas hay un enlace con el mismo nombre: primero, que abra la cuenta.
+  await expect(page.getByRole("heading", { name: "Cartera" })).toBeVisible();
   await page.getByRole("link", { name: "Registrar movimiento" }).click();
   await expect(campo("De dónde salió").locator("option:checked")).toHaveText("Cartera");
   await expect(campo("De quién es el gasto").locator("option:checked")).toHaveText("Sam");

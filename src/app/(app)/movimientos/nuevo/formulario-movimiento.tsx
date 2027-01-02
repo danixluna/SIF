@@ -7,6 +7,7 @@ import { Formulario } from "@/components/formulario";
 import { Seleccion } from "@/components/seleccion";
 import { RepartoMovimiento, type RepartoInicial } from "@/components/reparto-movimiento";
 import { SelectorEtiquetas } from "@/components/selector-etiquetas";
+import { SelectorConcepto, SelectorMeta } from "@/components/selector-plan";
 import { SelectorServicio } from "@/components/selector-servicio";
 import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,8 @@ interface Propiedades {
   modo?: Modo;
   /** A dónde llega, si se abre desde una deuda o una inversión. */
   destinoInicial?: string;
+  /** La meta a la que se aporta o de la que se retira, si se abre desde ella. */
+  metaInicial?: string;
   inicial?: MovimientoInicial;
   datos: Datos;
   tiposContraparte: [string, string][];
@@ -146,6 +149,7 @@ function Campos({
   planeado,
   inicial,
   destinoInicial,
+  metaInicial,
   datos,
   tiposContraparte,
   hoy,
@@ -288,6 +292,7 @@ function Campos({
             onChange={(e) => setMeses(e.target.value)}
           />
         )}
+        {modo === "nuevo" && <SelectorMeta metas={datos.metas} tipo={tipo} sale={tipo === "Transferencia" ? cuenta : ""} llega={tipo === "Transferencia" ? destino : cuenta} inicial={metaInicial} />}
         {conServicio && <SelectorServicio servicios={datos.servicios} elegido={servicio} alElegir={pagar} ocurrencia={ocurrencia} setOcurrencia={setOcurrencia} />}
       </div>
       {yaContado && (
@@ -348,6 +353,7 @@ function Campos({
           <details className="group">
             <summary className="w-fit cursor-pointer text-sm text-primary underline-offset-4 hover:underline">Más contexto (opcional)</summary>
             <div className="grid gap-4 pt-4">
+              {modo === "nuevo" && !elegido && <SelectorConcepto conceptos={datos.conceptos} tipo={tipo} fecha={fecha} />}
               <CamposContexto inicial={inicial} heredada={heredada} />
               {!corrige && <SelectorEtiquetas existentes={datos.etiquetas} inicial={inicial?.etiquetas} />}
             </div>

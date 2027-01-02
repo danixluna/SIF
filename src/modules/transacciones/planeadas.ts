@@ -8,6 +8,7 @@ import type { Db } from "@/db/tipos";
 import type { Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { esUuid } from "@/lib/texto";
+import { conservarMeta } from "@/modules/metas/vinculo";
 import { guardarEtiquetas } from "@/modules/etiquetas/etiquetas";
 import { guardarPlaneada } from "./confirmarTransaccion";
 import { avisoDisponible, exigirSinSobrepago, prepararMovimiento, type NuevoMovimiento } from "./movimientos";
@@ -21,12 +22,13 @@ async function obtenerPlaneada(db: Db, perfilId: string, id: string) {
   return fila;
 }
 
-/** El tipo y el servicio son los que ya tenía; con un servicio, también su necesidad. */
+/** El tipo, el servicio, la meta y el concepto son los que ya tenía; con un servicio, también su necesidad. */
 async function preparar(db: Db, perfilId: string, id: string, datos: NuevoMovimiento, hoy: string) {
   const antes = await obtenerPlaneada(db, perfilId, id);
   // Una fecha que ya pasó se puede dejar como estaba mientras se cambia lo demás.
   const conFecha = datos.planeado && datos.fecha === antes.fechaEsperada ? datos.fecha : hoy;
-  const listo = await prepararMovimiento(db, perfilId, { ...datos, tipo: antes.tipo, servicio: undefined }, conFecha);
+  const listo = await prepararMovimiento(db, perfilId, { ...datos, tipo: antes.tipo, servicio: undefined, meta: undefined, concepto: undefined }, conFecha);
+  Object.assign(listo.fila, await conservarMeta(db, perfilId, antes, listo.fila));
   if (antes.servicioId) listo.fila.necesidadPercibida = antes.necesidadPercibida;
   return listo;
 }
