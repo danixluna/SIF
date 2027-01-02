@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { formatearMonto } from "@/lib/dinero";
 import { hoy } from "@/lib/fechas";
-import { intentar, leerContraparte, texto, type EstadoFormulario } from "@/lib/formularios";
+import { intentar, leerContraparte, leerPorcentajes, texto, type EstadoFormulario } from "@/lib/formularios";
 import { conPerfil } from "@/lib/sesion";
 import type { Tipo } from "@/modules/transacciones/catalogos";
 import { corregirMovimiento, deshacerMovimiento } from "@/modules/transacciones/correcciones";
@@ -21,6 +21,13 @@ const leerContexto = (datos: FormData) => ({
   notas: texto(datos, "notas"),
 });
 
+/** EP-12 HU-02: lo que envía <RepartoMovimiento>; nada si se usa el predeterminado. */
+const leerReparto = (datos: FormData) => {
+  const criterio = texto(datos, "reparto");
+  return criterio ? { criterio, valores: criterio === "monto" ? leerPartes(datos) : leerPorcentajes(datos) } : undefined;
+};
+const leerPartes = (datos: FormData) => Object.fromEntries([...datos].filter(([c]) => c.startsWith("parte_")).map(([c, v]) => [c.slice(6), String(v)]));
+
 const leerMovimiento = (datos: FormData): NuevoMovimiento => ({
   ...leerContexto(datos),
   tipo: texto(datos, "tipo"),
@@ -34,6 +41,7 @@ const leerMovimiento = (datos: FormData): NuevoMovimiento => ({
   tarjetaId: texto(datos, "tarjeta"),
   contraparte: leerContraparte(datos, "contraparte"),
   deQuien: texto(datos, "de_quien"),
+  reparto: leerReparto(datos),
   porCobrar: datos.getAll("cxc").map((n) => ({
     de: texto(datos, `cxc${n}_de`),
     contraparte: leerContraparte(datos, `cxc${n}`),
@@ -78,7 +86,7 @@ export async function corregir(id: string, _: EstadoFormulario, datos: FormData)
 
 /** HU-10. Los montos del reparto manual llegan como "parte_<id>". */
 export async function deshacer(id: string, _: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {
-  const manual = Object.fromEntries([...datos].filter(([c]) => c.startsWith("parte_")).map(([c, v]) => [c.slice(6), String(v)]));
+  const manual = leerPartes(datos);
   const resultado = await intentar(() =>
     conPerfil(async (db, p) => {
       await deshacerMovimiento(

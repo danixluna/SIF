@@ -8,7 +8,7 @@ import { miembro } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { ErrorSif } from "@/lib/errores";
 import { obligatorio, opcional } from "@/lib/texto";
-import { reglaPorCambioDeMiembros } from "@/modules/reparto/reglas";
+import { guardarReparto } from "@/modules/reparto/reglas";
 
 export type Rol = (typeof miembro.$inferSelect)["rol"];
 export type RolSecundario = Exclude<Rol, "Principal">;
@@ -54,11 +54,11 @@ async function obtener(db: Db, perfilId: string, id: string): Promise<Miembro> {
 }
 
 /** HU-05. `porcentajes` lleva a los miembros activos y, con la llave MIEMBRO_NUEVO, a quien se agrega. */
-export async function agregarMiembro(db: Db, perfilId: string, datos: DatosMiembro, porcentajes: Record<string, string>, hoy: string): Promise<string> {
+export async function agregarMiembro(db: Db, perfilId: string, datos: DatosMiembro, porcentajes: Record<string, string>): Promise<string> {
   if (datos.rol === "Principal") throw new ErrorSif("Agrega a la persona como Pareja u Otro; después puedes pasarle el rol Principal.");
   const [fila] = await db.insert(miembro).values({ ...limpiar(datos), rol: datos.rol, perfilId }).returning({ id: miembro.id });
   const { [MIEMBRO_NUEVO]: suyo, ...resto } = porcentajes;
-  await reglaPorCambioDeMiembros(db, perfilId, hoy, { ...resto, [fila!.id]: suyo ?? "" });
+  await guardarReparto(db, perfilId, { ...resto, [fila!.id]: suyo ?? "" });
   return fila!.id;
 }
 
@@ -76,21 +76,21 @@ export async function editarMiembro(db: Db, perfilId: string, id: string, datos:
   await db.update(miembro).set({ ...limpios, rol: datos.rol }).where(delPerfil(perfilId, id));
 }
 
-/** HU-07. Pide la regla nueva sin la persona, vigente desde hoy; su historia no cambia. */
-export async function desactivarMiembro(db: Db, perfilId: string, id: string, porcentajes: Record<string, string>, hoy: string): Promise<void> {
+/** HU-07. Pide la regla nueva sin la persona, que cuenta para lo que siga; su historia no cambia. */
+export async function desactivarMiembro(db: Db, perfilId: string, id: string, porcentajes: Record<string, string>): Promise<void> {
   const actual = await obtener(db, perfilId, id);
   if (actual.estado !== "Activo") throw new ErrorSif(`${actual.nombre} ya no está entre los miembros activos.`);
   if (actual.rol === "Principal") throw new ErrorSif("No se puede desactivar al miembro Principal.");
   await db.update(miembro).set({ estado: "Inactivo" }).where(delPerfil(perfilId, id));
-  await reglaPorCambioDeMiembros(db, perfilId, hoy, porcentajes);
+  await guardarReparto(db, perfilId, porcentajes);
 }
 
-/** HU-07. Quien vuelve entra otra vez a la regla de reparto, igual que un miembro nuevo. */
-export async function reactivarMiembro(db: Db, perfilId: string, id: string, porcentajes: Record<string, string>, hoy: string): Promise<void> {
+/** HU-07. Quien vuelve entra otra vez al reparto, igual que un miembro nuevo. */
+export async function reactivarMiembro(db: Db, perfilId: string, id: string, porcentajes: Record<string, string>): Promise<void> {
   const actual = await obtener(db, perfilId, id);
   if (actual.estado === "Activo") throw new ErrorSif(`${actual.nombre} ya está activo.`);
   await db.update(miembro).set({ estado: "Activo" }).where(delPerfil(perfilId, id));
-  await reglaPorCambioDeMiembros(db, perfilId, hoy, porcentajes);
+  await guardarReparto(db, perfilId, porcentajes);
 }
 
 /** Productos y tarjetas activos que impiden desactivar a un miembro (HU-07). */

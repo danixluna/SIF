@@ -41,7 +41,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
 12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
 13. **Cambio de Principal (EP-1 HU-06):** quien lo tenía toma el rol que deja la otra persona.
-14. **Regla de reparto (EP-12 HU-01):** acepta cualquier fecha, también pasada, para registrar movimientos anteriores al alta. Una regla con la misma fecha reemplaza a la que había. Al cambiar los miembros se quitan las reglas programadas para después de hoy. Reactivar a un miembro pide regla nueva, igual que agregarlo.
+14. **Regla de reparto (EP-12 HU-01):** reemplazado por el punto 40. Reactivar a un miembro pide repartir otra vez, igual que agregarlo.
 15. **Reactivar una categoría** no reactiva sus subcategorías; una subcategoría no se reactiva si su padre está inactiva.
 16. **Nombres sin repetir (RT-06):** entre lo activo de un perfil, una cuenta no repite nombre con otra cuenta ni un apartado con otro apartado, aunque sean de cuentas distintas; una contraparte no lo repite con otra contraparte. Sin distinguir mayúsculas ni acentos.
 17. **Un miembro no es contraparte (EP-2 HU-01):** se rechaza una contraparte de tipo Persona con el nombre de un miembro activo.
@@ -56,7 +56,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 25. **Resto del redondeo (S-2):** va a quien pagó. Si pagó una cuenta mancomunada, al Principal si es titular y, si no, a uno de ellos, siempre el mismo.
 26. **Cobro de algo que pagó una cuenta mancomunada (EP-12 HU-04):** el dinero es de sus titulares, según su porcentaje. Un cobro lleva siempre la categoría Reembolsos y no cuenta como ingreso de nadie (P-13g).
 27. **Moneda del cobro:** la misma que la del gasto. Si pagan en otra, se registra a una cuenta de la moneda del gasto y luego se transfiere.
-28. **Compartido sin regla vigente en la fecha:** se rechaza y se pide agregar una regla; no se reparte con una posterior.
+28. **Compartido sin regla vigente en la fecha:** ya no pasa (punto 40): el reparto no depende de la fecha.
 29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo.
 30. **Movimiento anterior al último Ajuste de la cuenta:** se acepta con un aviso, porque ese saldo quizá ya lo incluía.
 31. **Condonar (EP-12 HU-06)** pide una nota y solo lo revierte corregir el gasto (punto 36). El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
@@ -68,6 +68,14 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 37. **Ajuste posterior al movimiento que se corrige:** quizá ya compensaba el error. Se avisa y no se toca.
 38. **Gasto con una devolución parcial que se corrige:** se revierte lo que queda y el movimiento correcto parte de ese neto.
 39. **Reparto de una devolución (A-2):** lo que baja a cada quien suma siempre el monto devuelto y nadie queda en negativo (0015, `SIFR5`).
+40. **Reparto predeterminado sin fechas (decisión de Luna, 1-ene-2027; 0016):** cada perfil tiene uno solo y aplica a cualquier fecha. Cada movimiento compartido guarda su reparto al registrarse, así que cambiar el predeterminado solo cuenta para lo que se registre después. Lo ya registrado guardó la regla que tenía. Las reglas anteriores se conservan en la base, sin uso.
+41. **Reparto propio de un movimiento (EP-12 HU-02, adelantada del Sprint 6):** por porcentaje o por monto, entre los miembros activos. Al corregir un movimiento se parte del reparto que tenía.
+42. **Contraparte solo con el nombre (decisión de Luna, 1-ene-2027; cambia EP-2 HU-06):** agregarla con su tipo es opcional. Si solo se escribe el nombre, se crea como "Otro"; si ya existe, se usa esa, y si estaba inactiva, se reactiva.
+43. **Tipo de contraparte "Negocio o comercio" (decisión de Luna, 1-ene-2027; 0016):** para tiendas y puestos informales.
+
+### Documentos de Dropbox por actualizar (puntos 40 a 43)
+
+Aún dicen lo anterior; cada uno necesita una versión nueva: `Domain_v0.22` (Regla de Reparto, Reparto de Transacción, tipos de Contraparte), `ModeloRelacional_v0.14` (`ReglaReparto`, tipo de Contraparte, `vw_TransaccionParteMiembro`), `SIF_Historias_Usuario_MVP_v0.11` (EP-1 HU-04, HU-05 y HU-07, EP-2 HU-01 y HU-06, EP-10 HU-11, EP-12 HU-01 y HU-02), `SIF_Escenarios_Prueba_v0.8` (CP-10, CP-66 y CP-67) y `Plan_Desarrollo_v0.8` (EP-12 HU-02 ya no va en el Sprint 6).
 
 ### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
 

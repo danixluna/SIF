@@ -14,12 +14,16 @@ export type TipoContraparte = Contraparte["tipo"];
 
 export const TIPOS_CONTRAPARTE: Record<TipoContraparte, string> = {
   Persona: "Persona",
+  Negocio: "Negocio o comercio",
   Empresa: "Empresa",
   InstitucionFinanciera: "Institución financiera",
   Gobierno: "Gobierno",
   Organizacion: "Organización",
   Otro: "Otro",
 };
+
+/** El de quien se agrega solo con su nombre, sin darle de alta. Se puede cambiar después en Contrapartes. */
+const TIPO_SIN_ELEGIR: TipoContraparte = "Otro";
 
 export interface DatosContraparte {
   nombre: string;
@@ -32,17 +36,19 @@ export const POR_PAGINA = 50;
 
 const delPerfil = (perfilId: string, id: string) => and(eq(contraparte.perfilId, perfilId), eq(contraparte.id, id));
 
+async function rechazarMiembro(db: Db, perfilId: string, nombre: string) {
+  const [m] = await db
+    .select({ nombre: miembro.nombre })
+    .from(miembro)
+    .where(and(eq(miembro.perfilId, perfilId), eq(miembro.estado, "Activo"), sql`sif.normalizar_nombre(${miembro.nombre}) = sif.normalizar_nombre(${nombre})`));
+  if (m) throw new ErrorSif(`${m.nombre} ya es miembro de tu perfil, y los miembros no se registran como contrapartes. Si es otra persona, distínguela con su apellido.`);
+}
+
 async function limpiar(db: Db, perfilId: string, d: DatosContraparte) {
   const nombre = obligatorio(d.nombre, "el nombre");
   if (!(d.tipo in TIPOS_CONTRAPARTE)) throw new ErrorSif("Elige el tipo de contraparte.");
   const tipo = d.tipo as TipoContraparte;
-  if (tipo === "Persona") {
-    const [m] = await db
-      .select({ nombre: miembro.nombre })
-      .from(miembro)
-      .where(and(eq(miembro.perfilId, perfilId), eq(miembro.estado, "Activo"), sql`sif.normalizar_nombre(${miembro.nombre}) = sif.normalizar_nombre(${nombre})`));
-    if (m) throw new ErrorSif(`${m.nombre} ya es miembro de tu perfil, y los miembros no se registran como contrapartes. Si es otra persona, distínguela con su apellido.`);
-  }
+  if (tipo === "Persona") await rechazarMiembro(db, perfilId, nombre);
   return { nombre, tipo, alias: opcional(d.alias, "el alias") };
 }
 
@@ -79,7 +85,8 @@ export interface ContraparteElegida {
 
 /**
  * HU-06: el Id de la elegida, que se crea o se reactiva junto con lo que se está guardando. null si no se eligió.
- * Un nombre que ya tiene una activa usa esa, para no fallar si se agregó mientras tanto o dos veces en el mismo formulario.
+ * Un nombre que ya existe usa esa, para no fallar si se agregó mientras tanto o dos veces en el mismo formulario.
+ * Basta con el nombre: sin tipo, se agrega como TIPO_SIN_ELEGIR.
  */
 export async function resolverContraparte(db: Db, perfilId: string, elegida: ContraparteElegida): Promise<string | null> {
   if (elegida.id) {
@@ -91,12 +98,17 @@ export async function resolverContraparte(db: Db, perfilId: string, elegida: Con
   const nombre = elegida.nombre?.trim();
   if (!nombre) return null;
   const [existente] = await db
-    .select({ id: contraparte.id })
+    .select({ id: contraparte.id, estado: contraparte.estado })
     .from(contraparte)
-    .where(and(eq(contraparte.perfilId, perfilId), eq(contraparte.estado, "Activo"), sql`sif.normalizar_nombre(${contraparte.nombre}) = sif.normalizar_nombre(${nombre})`));
-  if (existente) return existente.id;
-  if (!elegida.tipo) throw new ErrorSif(`Elige a ${nombre} de la lista o agrega a ${nombre} como nueva.`);
-  return crearContraparte(db, perfilId, { nombre, tipo: elegida.tipo });
+    .where(and(eq(contraparte.perfilId, perfilId), sql`sif.normalizar_nombre(${contraparte.nombre}) = sif.normalizar_nombre(${nombre})`))
+    .orderBy(contraparte.estado)
+    .limit(1);
+  if (existente) {
+    if (existente.estado !== "Activo") await cambiarEstadoContraparte(db, perfilId, existente.id, "Activo");
+    return existente.id;
+  }
+  if (!elegida.tipo) await rechazarMiembro(db, perfilId, nombre);
+  return crearContraparte(db, perfilId, { nombre, tipo: elegida.tipo || TIPO_SIN_ELEGIR });
 }
 
 /** HU-06: todas, para buscar en el formulario por nombre o alias. */

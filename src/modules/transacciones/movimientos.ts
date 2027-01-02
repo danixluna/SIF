@@ -1,16 +1,17 @@
 /**
- * Movimientos confirmados (EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-03). Aquí se leen y validan los datos de la
+ * Movimientos confirmados (EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-02 y HU-03). Aquí se leen y validan los datos de la
  * persona; los saldos los mueve la base al registrar (D2) y ahí se vuelven a validar las reglas de RT-02.
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { categoria, miembro, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
-import { esCero, formatearMonto, leerMonto, type Moneda } from "@/lib/dinero";
+import { esCero, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
-import { esFecha, exigirFechaPasada, fechaLarga } from "@/lib/fechas";
+import { esFecha, exigirFechaPasada } from "@/lib/fechas";
 import { esUuid, obligatorio, opcional } from "@/lib/texto";
 import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
+import { leerReparto, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { COMPARTIDO, DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS, TIPOS, type Tipo } from "./catalogos";
 import { registrarTransaccion, type Hijas, type NuevaTransaccion } from "./confirmarTransaccion";
 
@@ -41,6 +42,8 @@ export interface NuevoMovimiento extends Contexto {
   contraparte?: ContraparteElegida;
   /** Ingreso y gasto: el Id de un miembro, o COMPARTIDO (HU-11). */
   deQuien?: string;
+  /** Compartido: cómo se reparte solo este (EP-12 HU-02). Sin él, el reparto predeterminado. */
+  reparto?: RepartoPropio;
   /** Gasto: lo que deben terceros (EP-12 HU-03). */
   porCobrar?: { /** Al corregir, la cuenta por cobrar de donde viene el renglón. */ de?: string; contraparte: ContraparteElegida; monto: string; fechaCompromiso?: string; notas?: string }[];
 }
@@ -85,13 +88,9 @@ async function leerCategoria(db: Db, perfilId: string, id: string | undefined): 
   return id!;
 }
 
-/** HU-11: de una persona, o compartido con la regla de reparto vigente en la fecha del movimiento. */
-async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undefined, fecha: string): Promise<Pick<NuevaTransaccion, "ambito" | "responsableMiembroId">> {
-  if (deQuien === COMPARTIDO) {
-    const [r] = (await db.execute(sql`SELECT EXISTS (SELECT 1 FROM regla_reparto WHERE perfil_id = ${perfilId} AND vigente_desde <= ${fecha}::date) AS hay`)) as unknown as { hay: boolean }[];
-    if (!r!.hay) throw new ErrorSif(`No hay una regla de reparto para el ${fechaLarga(fecha)}. En Reparto, agrega una que rija desde esa fecha o antes.`);
-    return { ambito: "Compartido" };
-  }
+/** HU-11: de una persona, o compartido. */
+async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undefined): Promise<Pick<NuevaTransaccion, "ambito" | "responsableMiembroId">> {
+  if (deQuien === COMPARTIDO) return { ambito: "Compartido" };
   const [m] = deQuien && esUuid(deQuien)
     ? await db.select({ nombre: miembro.nombre, estado: miembro.estado }).from(miembro).where(and(eq(miembro.perfilId, perfilId), eq(miembro.id, deQuien))).for("share")
     : [];
@@ -133,7 +132,7 @@ export async function avisoDisponible(db: Db, perfilId: string, productoId: stri
   return d && `Ojo: el disponible de ${d.nombre} quedó en ${formatearMonto(d.disponible, d.moneda)}.`;
 }
 
-/** Valida lo capturado y arma la fila con lo que deben terceros. No registra el movimiento. */
+/** Valida lo capturado y arma la fila con lo que deben terceros y su reparto. No registra el movimiento. */
 export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string) {
   if (!Object.hasOwn(TIPOS, datos.tipo)) throw new ErrorSif("Elige el tipo de movimiento.");
   const tipo = datos.tipo as Tipo;
@@ -142,6 +141,7 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
   const fechaReal = exigirFechaPasada(datos.fecha, hoy);
   const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal };
   let porCobrar: Awaited<ReturnType<typeof leerPorCobrar>> = [];
+  let reparto: FilaReparto[] | undefined;
 
   if (tipo === "Ajuste") {
     if (datos.sentido !== "sube" && datos.sentido !== "baja") throw new ErrorSif("Elige si el saldo sube o baja.");
@@ -164,22 +164,24 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
     }
   }
   if (tipo === "Ingreso" || tipo === "Gasto") {
-    Object.assign(fila, await leerPertenencia(db, perfilId, datos.deQuien, fechaReal));
+    Object.assign(fila, await leerPertenencia(db, perfilId, datos.deQuien));
     if (datos.tarjetaId) {
       if (!esUuid(datos.tarjetaId)) throw new ErrorSif("Esa tarjeta no existe en tu perfil.");
       fila.tarjetaId = datos.tarjetaId;
     }
     if (tipo === "Gasto" && datos.porCobrar?.length) porCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
+    // Primero terceros, luego hogar (EP-12 HU-03).
+    if (fila.ambito === "Compartido") reparto = await leerReparto(db, perfilId, datos.reparto, restarMontos(montoReal, porCobrar.map((c) => c.monto)), producto.moneda);
   }
   if (tipo !== "Ajuste" && datos.contraparte) fila.contraparteId = await resolverContraparte(db, perfilId, datos.contraparte);
 
-  return { fila, porCobrar };
+  return { fila, porCobrar, reparto };
 }
 
 /** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
 export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
-  const { fila, porCobrar } = await prepararMovimiento(db, perfilId, datos, hoy);
-  const id = await registrarTransaccion(db, fila, { cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
+  const { fila, porCobrar, reparto } = await prepararMovimiento(db, perfilId, datos, hoy);
+  const id = await registrarTransaccion(db, fila, { reparto, cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
   return { id, monto: fila.montoReal!, moneda: fila.moneda!, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }
 

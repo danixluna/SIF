@@ -7,6 +7,7 @@ import { esCero, formatearMonto, paraCampo, restarMontos } from "@/lib/dinero";
 import { hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { TIPOS_CONTRAPARTE } from "@/modules/contrapartes/contrapartes";
+import { mismoReparto } from "@/modules/reparto/reglas";
 import { COMPARTIDO, opciones } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, opcionesMovimiento } from "@/modules/transacciones/consultas";
 import { ajustesPosteriores, pendiente } from "@/modules/transacciones/correcciones";
@@ -35,6 +36,8 @@ export default async function PaginaCorregir({ params }: { params: Promise<{ id:
   const { productos, categorias, tarjetas, miembros, contrapartes } = datos.opciones;
   const activo = (pid: string | null) => productos.find((p) => p.id === pid)?.id ?? "";
   const accion = corregir.bind(null, id);
+  const suyo = fila.ambito === "Compartido" ? m.reparto : null;
+  const deSiempre = datos.opciones.reparto && { criterio: "porcentaje", valores: Object.fromEntries(datos.opciones.reparto.map((p) => [p.miembroId, p.porcentaje])) };
   const inicial: MovimientoInicial = {
     motivo: fila.motivo,
     motivoLibre: fila.motivoLibre,
@@ -49,6 +52,7 @@ export default async function PaginaCorregir({ params }: { params: Promise<{ id:
     categoria: categorias.find((c) => c.id === fila.categoriaId)?.id ?? null,
     tarjeta: tarjetas.find((t) => t.id === fila.tarjetaId)?.id ?? "",
     deQuien: fila.ambito === "Compartido" ? COMPARTIDO : (miembros.find((x) => x.id === fila.responsableMiembroId)?.id ?? (fila.responsableMiembroId && miembros.length > 1 ? "" : null)),
+    reparto: suyo && !mismoReparto(suyo, deSiempre) ? { criterio: suyo.criterio, valores: suyo.criterio === "monto" ? Object.fromEntries(Object.entries(suyo.valores).map(([mid, v]) => [mid, paraCampo(v)])) : suyo.valores } : null,
     contraparte: fila.contraparteId,
     notas: fila.notas ?? "",
     porCobrar: m.deben

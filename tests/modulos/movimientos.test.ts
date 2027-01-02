@@ -14,7 +14,7 @@ import { normalizar } from "@/lib/texto";
 import { cambiarEstadoContraparte, crearContraparte, listarContrapartes } from "@/modules/contrapartes/contrapartes";
 import { crearApartado } from "@/modules/productos/apartados";
 import { crearCuenta, type NuevaCuenta } from "@/modules/productos/cuentas";
-import { guardarRegla } from "@/modules/reparto/reglas";
+import { guardarReparto } from "@/modules/reparto/reglas";
 import { condonar, listarPorCobrar, registrarCobro } from "@/modules/reparto/porCobrar";
 import { registrarTarjeta } from "@/modules/tarjetas/tarjetas";
 import { COMPARTIDO } from "@/modules/transacciones/catalogos";
@@ -37,7 +37,7 @@ afterAll(async () => {
 async function nuevo() {
   const p: Perfil = await crearPerfil(sql);
   const como = <T>(fn: (db: Db) => Promise<T>) => comoUsuario(cliente.db, p.usuarioId, fn);
-  await como((db) => guardarRegla(db, p.perfilId, "2027-01-01", { [p.a]: "50", [p.b]: "50" }));
+  await como((db) => guardarReparto(db, p.perfilId, { [p.a]: "50", [p.b]: "50" }));
   const cuenta = (nombre: string, inicial = "0", cambios: Partial<NuevaCuenta> = {}) =>
     como((db) => crearCuenta(db, p.perfilId, { nombre, tipoCuenta: "Efectivo", moneda: "MXN", titulares: { [p.a]: "100" }, saldoInicial: inicial, fechaSaldo: "2027-01-01", ...cambios }, HOY));
   const registrar = async (m: Partial<NuevoMovimiento> & { productoId: string; monto: string }) => {
@@ -138,9 +138,24 @@ describe("EP-10 HU-01 · registrar", () => {
     await s.registrar({ productoId: c, monto: "10", contraparte: { id } });
     expect(await todas()).toHaveLength(1);
     // Si el movimiento se rechaza, la contraparte tampoco queda.
-    expect(await falla(s.registrar({ productoId: c, monto: "10", contraparte: { nombre: "Nadie", tipo: "Persona" }, deQuien: COMPARTIDO, fecha: "2026-12-31" }))).toMatch(/regla de reparto/);
+    expect(await falla(s.registrar({ productoId: c, monto: "10", contraparte: { nombre: "Nadie", tipo: "Persona" }, tarjetaId: "x" }))).toMatch(/tarjeta/);
+    expect(await falla(s.registrar({ productoId: c, monto: "10", porCobrar: [{ contraparte: { nombre: "Nadie" }, monto: "11" }] }))).toMatch(/más que el gasto/);
     expect(await todas()).toHaveLength(1);
     expect(normalizar(" JOSÉ Muñoz ")).toBe("jose muñoz");
+  });
+
+  it("basta con el nombre: se agrega como Otro, y la misma persona puede cobrar y deber", async () => {
+    const s = await nuevo();
+    const c = await s.cuenta("Efectivo", "1000");
+    const todas = async () => (await s.como((db) => listarContrapartes(db, s.perfilId))).filas.map((f) => [f.nombre, f.tipo]);
+    await s.registrar({ productoId: c, monto: "10", contraparte: { nombre: "Don Beto" } });
+    await s.registrar({ productoId: c, monto: "100", contraparte: { nombre: "Luis", tipo: "Negocio" }, porCobrar: [{ contraparte: { nombre: "luis", tipo: "Negocio" }, monto: "50" }] });
+    expect(await todas()).toEqual([["Don Beto", "Otro"], ["luis", "Negocio"]]);
+    const beto = (await s.como((db) => listarContrapartes(db, s.perfilId))).filas[0]!.id;
+    await s.como((db) => cambiarEstadoContraparte(db, s.perfilId, beto, "Inactivo"));
+    await s.registrar({ productoId: c, monto: "10", contraparte: { nombre: "don beto" } });
+    expect(await todas()).toHaveLength(2);
+    expect(await falla(s.registrar({ productoId: c, monto: "10", contraparte: { nombre: "B" } }))).toMatch(/ya es miembro/);
   });
 });
 
@@ -166,25 +181,56 @@ describe("EP-10 HU-07 · transferencias", () => {
 });
 
 describe("EP-10 HU-11 · de quién es", () => {
-  it("CP-09, CP-10 y CP-12: compartido usa la regla vigente en la fecha y el resto va a quien pagó", async () => {
+  it("CP-09 y CP-12: compartido usa el predeterminado en cualquier fecha; cambiarlo no mueve lo registrado", async () => {
     const s = await nuevo();
     const c = await s.cuenta("BBVA A", "9000");
     const deB = await s.cuenta("Nu B", "9000", { titulares: { [s.b]: "100" } });
-    await s.como((db) => guardarRegla(db, s.perfilId, "2027-02-01", { [s.a]: "60", [s.b]: "40" }));
-    const gasto = async (productoId: string, monto: string, fecha: string, deQuien = COMPARTIDO) => s.partes((await s.registrar({ productoId, monto, fecha, deQuien })).id);
-    expect(await gasto(c, "1000", "2027-01-31")).toEqual(["500.0000", "500.0000"]);
-    expect(await gasto(c, "1000", "2027-02-01")).toEqual(["600.0000", "400.0000"]);
-    expect(await gasto(c, "100.0001", "2027-01-15")).toEqual(["50.0000", "50.0001"]);
-    expect(await gasto(deB, "100.0001", "2027-01-15")).toEqual(["50.0001", "50.0000"]);
-    expect(await gasto(c, "80", "2027-01-15", s.b)).toEqual([null, "80.0000"]); // pagó A, es de B
-    expect(await falla(s.registrar({ productoId: c, monto: "10", fecha: "2026-12-31", deQuien: COMPARTIDO }))).toMatch(/No hay una regla de reparto para el 31 de diciembre de 2026/);
+    const gasto = async (productoId: string, monto: string, fecha: string, deQuien = COMPARTIDO) => (await s.registrar({ productoId, monto, fecha, deQuien })).id;
+    const viejo = await gasto(c, "1000", "2026-12-31");
+    expect(await s.partes(viejo)).toEqual(["500.0000", "500.0000"]);
+    expect(await s.partes(await gasto(c, "100.0001", "2027-01-15"))).toEqual(["50.0000", "50.0001"]);
+    expect(await s.partes(await gasto(deB, "100.0001", "2027-01-15"))).toEqual(["50.0001", "50.0000"]);
+    expect(await s.partes(await gasto(c, "80", "2027-01-15", s.b))).toEqual([null, "80.0000"]); // pagó A, es de B
+    await s.como((db) => guardarReparto(db, s.perfilId, { [s.a]: "60", [s.b]: "40" }));
+    expect(await s.partes(viejo)).toEqual(["500.0000", "500.0000"]);
+    expect(await s.partes(await gasto(c, "1000", "2026-12-31"))).toEqual(["600.0000", "400.0000"]);
+  });
+
+  it("EP-12 HU-02: un movimiento lleva su propio reparto, por porcentaje o por monto", async () => {
+    const s = await nuevo();
+    const c = await s.cuenta("BBVA A", "9000");
+    const repartir = (criterio: string, a: string, b: string, extra: Partial<NuevoMovimiento> = {}) =>
+      s.registrar({ productoId: c, monto: "1000", deQuien: COMPARTIDO, reparto: { criterio, valores: { [s.a]: a, [s.b]: b } }, ...extra });
+    expect(await s.partes((await repartir("porcentaje", "70", "30")).id)).toEqual(["700.0000", "300.0000"]);
+    expect(await s.partes((await repartir("porcentaje", "0", "100")).id)).toEqual([null, "1000.0000"]);
+    const luis = { porCobrar: [{ contraparte: { nombre: "Luis" }, monto: "300" }] };
+    expect(await s.partes((await repartir("monto", "650.50", "49.50", luis)).id)).toEqual(["650.5000", "49.5000"]);
+    expect(await s.partes((await repartir("monto", "", "1000", { tipo: "Ingreso" })).id)).toEqual([null, "1000.0000"]);
+    expect(await falla(repartir("monto", "650", "350", luis))).toBe("Lo que le toca a cada quien suma $1,000.00 MXN y debe sumar $700.00 MXN.");
+    expect(await falla(repartir("porcentaje", "70", "20"))).toMatch(/suman 90.00 %/);
+    expect(await falla(repartir("otro", "70", "30"))).toMatch(/porcentaje o por monto/);
+    const ajeno = await nuevo();
+    expect(await falla(s.registrar({ productoId: c, monto: "10", deQuien: COMPARTIDO, reparto: { criterio: "monto", valores: { [ajeno.b]: "10" } } }))).toMatch(/miembros activos/);
+    await cuadra(s);
+  });
+
+  it("la base guarda el predeterminado en un Compartido que llega sin reparto", async () => {
+    const s = await nuevo();
+    const c = await s.cuenta("BBVA A", "9000");
+    const datos = { tipo: "Gasto", origen: c, monto: "100", ambito: "Compartido", categoriaId: await s.categoria("Alimentación") } as const;
+    const directo = await insertarTx(sql, s, datos);
+    const planeada = await insertarTx(sql, s, { ...datos, estado: "Planeada" });
+    await s.como((db) => guardarReparto(db, s.perfilId, { [s.a]: "60", [s.b]: "40" }));
+    await sql`SELECT sif.confirmar_planeada(${s.perfilId}, ${planeada}, '2027-01-14'::date, 100)`;
+    await s.como((db) => guardarReparto(db, s.perfilId, { [s.a]: "10", [s.b]: "90" }));
+    expect([await s.partes(directo), await s.partes(planeada)]).toEqual([["50.0000", "50.0000"], ["60.0000", "40.0000"]]);
   });
 
   it("CP-78: con tres miembros, la suma siempre es exacta", async () => {
     const s = await nuevo();
     const c3 = randomUUID();
     await sql`INSERT INTO miembro (id, perfil_id, nombre, rol) VALUES (${c3}, ${s.perfilId}, 'C', 'Otro')`;
-    await s.como((db) => guardarRegla(db, s.perfilId, "2027-01-01", { [s.a]: "33.34", [s.b]: "33.33", [c3]: "33.33" }));
+    await s.como((db) => guardarReparto(db, s.perfilId, { [s.a]: "33.34", [s.b]: "33.33", [c3]: "33.33" }));
     const [deA, deC] = [await s.cuenta("De A", "900"), await s.cuenta("De C", "900", { titulares: { [c3]: "100" } })];
     const gasto = async (productoId: string, monto: string) => {
       const { id } = await s.registrar({ productoId, monto, deQuien: COMPARTIDO });

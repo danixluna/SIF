@@ -28,7 +28,7 @@ test("dar de alta el perfil, los miembros, el reparto y las categorías", async 
   await foto(page, "2-perfil-nuevo");
   await page.getByRole("button", { name: "Crear mi perfil" }).click();
   await expect(page.getByRole("heading", { name: "Casa" })).toBeVisible();
-  await expect(page.getByText("Luna 50.00 % · Alex 50.00 %")).toBeVisible();
+  await expect(page.getByText("Luna 50.00 %, Alex 50.00 %")).toBeVisible();
 
   // HU-05 y D7: la persona nueva entra al reparto con partes iguales.
   await page.getByRole("link", { name: "Agregar miembro" }).click();
@@ -41,7 +41,7 @@ test("dar de alta el perfil, los miembros, el reparto y las categorías", async 
   await page.getByRole("button", { name: "Partes iguales" }).click();
   await foto(page, "3-miembro-nuevo");
   await page.getByRole("button", { name: "Agregar miembro" }).click();
-  await expect(page.getByText("Luna 33.34 % · Alex 33.33 % · Sam 33.33 %")).toBeVisible();
+  await expect(page.getByText("Luna 33.34 %, Alex 33.33 %, Sam 33.33 %")).toBeVisible();
 
   // HU-06: pasar el rol Principal y devolverlo.
   for (const [nombre, otro] of [["Alex", "Luna"], ["Luna", "Alex"]] as const) {
@@ -52,24 +52,22 @@ test("dar de alta el perfil, los miembros, el reparto y las categorías", async 
     await expect(page.getByRole("listitem").filter({ hasText: otro })).toContainText("Pareja");
   }
 
-  // EP-12 HU-01: una regla programada, y HU-07: desactivar la quita.
+  // EP-12 HU-01: el reparto predeterminado, y HU-07: desactivar pide otro.
   await page.getByRole("link", { name: "Reparto" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva regla" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reparto predeterminado" })).toBeVisible();
   await page.getByLabel("Luna").fill("60");
   await page.getByLabel("Alex").fill("30");
   await page.getByLabel("Sam").fill("10");
-  await page.getByLabel("Vigente desde").fill("2099-02-01");
-  await page.getByRole("button", { name: "Guardar regla" }).click();
-  await expect(page.getByText("Regla guardada.")).toBeVisible();
-  await expect(page.getByText("Programada")).toBeVisible();
+  await page.getByRole("button", { name: "Guardar reparto" }).click();
+  await expect(page.getByText("Reparto guardado.")).toBeVisible();
   await foto(page, "4-reparto");
 
   await page.getByRole("link", { name: "Perfil" }).click();
   await page.getByRole("link", { name: "Editar a Sam" }).click();
-  await expect(page.getByText("Se quita lo programado para después (1 de febrero de 2099)")).toBeVisible();
+  await expect(page.getByText("Lo que ya registraste conserva el suyo.")).toBeVisible();
   await foto(page, "5-miembro");
   await page.getByRole("button", { name: "Desactivar" }).click();
-  await expect(page.getByText("Luna 50.00 % · Alex 50.00 %")).toBeVisible();
+  await expect(page.getByText("Luna 50.00 %, Alex 50.00 %")).toBeVisible();
   await expect(page.getByText("Sam", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Incluir inactivos (1)" }).click();
   await expect(page.getByText("Sam", { exact: true })).toBeVisible();

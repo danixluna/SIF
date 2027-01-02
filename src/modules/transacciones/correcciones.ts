@@ -12,6 +12,7 @@ import { ErrorSif } from "@/lib/errores";
 import { exigirFechaPasada, fechaCorta } from "@/lib/fechas";
 import { esUuid, opcional } from "@/lib/texto";
 import { registrarCobro } from "@/modules/reparto/porCobrar";
+import { mismoReparto, repartoDe, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
 import { registrarTransaccion, type NuevaTransaccion } from "./confirmarTransaccion";
 import { cobrosVigentes } from "./consultas";
 import { MODOS, repartirDevolucion, type Modo, type Parte } from "./devolucion";
@@ -211,6 +212,9 @@ const contextoDe = (f: Fila) => ({
   resultado: f.resultadoEsperado ?? undefined,
 });
 
+const comoPropio = (filas: FilaReparto[] | undefined): RepartoPropio | null =>
+  filas ? { criterio: "monto" in filas[0]! ? "monto" : "porcentaje", valores: Object.fromEntries(filas.map((f) => [f.miembroId, "monto" in f ? f.monto : f.porcentaje])) } : null;
+
 /** HU-12: el movimiento como debió ser. Los cobros de lo que deben del gasto se pasan al gasto correcto. */
 export async function corregirMovimiento(db: Db, perfilId: string, id: string, datos: NuevoMovimiento, hoy: string): Promise<Corregido> {
   const o = await original(db, perfilId, id);
@@ -220,7 +224,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   if ((datos.tipo === "Ajuste") !== (fila.tipo === "Ajuste")) throw new ErrorSif("Un ajuste solo se corrige con otro ajuste, y un ingreso, gasto o transferencia no se corrige con un ajuste.");
 
   const cobros = await cobrosVigentes(db, perfilId, id);
-  const { fila: nueva, porCobrar } = await prepararMovimiento(db, perfilId, datos, hoy);
+  const { fila: nueva, porCobrar, reparto } = await prepararMovimiento(db, perfilId, datos, hoy);
 
   if (!esCero(o.queda)) {
     const antes = (await db.execute(sql`
@@ -233,6 +237,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
       deuda.every((x) => porCobrar.some((n) => n.de === x.id && n.contraparteId === x.contraparteId && mismoMonto(n.monto, x.monto) && igual(n.fechaCompromiso, x.fechaCompromiso) && igual(n.notas, x.notas)));
     const mismoResto =
       mismaDeuda &&
+      mismoReparto(comoPropio(reparto), fila.ambito === "Compartido" ? await repartoDe(db, perfilId, id) : null) &&
       (["tipo", "productoOrigenId", "productoDestinoId", "fechaReal", "ambito", "responsableMiembroId", "tarjetaId", "contraparteId"] as const).every((c) => igual(nueva[c], fila[c])) &&
       mismoMonto(nueva.montoDestino, o.quedaDestino);
     const mismoContexto = CONTEXTO.every((c) => igual(nueva[c], fila[c]));
@@ -266,7 +271,7 @@ export async function corregirMovimiento(db: Db, perfilId: string, id: string, d
   const correcto = await registrarTransaccion(
     db,
     { ...nueva, ...heredado, soloReferencia: fila.soloReferencia, transaccionCorregidaId: id },
-    { cuentasPorCobrar: porCobrar.map(({ de: _, ...x }) => x) },
+    { reparto, cuentasPorCobrar: porCobrar.map(({ de: _, ...x }) => x) },
   );
   for (const c of cobros)
     await registrarCobro(db, perfilId, destinoDe(c.porCobrarId)!.id, { monto: c.monto, productoId: c.productoId, fecha: c.fecha, notas: c.notas ?? undefined }, hoy, c.id);

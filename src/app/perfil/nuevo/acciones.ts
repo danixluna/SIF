@@ -1,7 +1,6 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { hoy } from "@/lib/fechas";
 import { intentar, texto, type EstadoFormulario } from "@/lib/formularios";
 import { conUsuario } from "@/lib/sesion";
 import { crearPerfil } from "@/modules/perfil-miembros/perfil";
@@ -20,7 +19,6 @@ export async function guardarPerfil(_: EstadoFormulario, datos: FormData): Promi
           nombrePerfil: texto(datos, "nombre_perfil"),
           otros: nombres.map((nombre, i) => ({ nombre, rol: roles[i] === "Pareja" ? "Pareja" : "Otro" })),
         },
-        hoy(),
       ),
     );
   });

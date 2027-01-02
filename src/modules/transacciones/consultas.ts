@@ -8,7 +8,7 @@ import { esUuid } from "@/lib/texto";
 import { opcionesContraparte } from "@/modules/contrapartes/contrapartes";
 import { arbolCategorias } from "@/modules/perfil-miembros/categorias";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
-import { historialReglas } from "@/modules/reparto/reglas";
+import { repartoDe, repartoPredeterminado } from "@/modules/reparto/reglas";
 import { listarTarjetas, MODALIDADES, TIPOS_TARJETA } from "@/modules/tarjetas/tarjetas";
 import { AMBITOS, ESTADOS, TIPOS, VINCULOS, type Tipo } from "./catalogos";
 
@@ -68,9 +68,10 @@ export async function opcionesMovimiento(db: Db, perfilId: string) {
     productos: (await opcionesProducto(db, perfilId)).filter((p) => p.activo),
     categorias: (await opcionesCategoria(db, perfilId)).filter((c) => c.activa),
     tarjetas: (await listarTarjetas(db, perfilId)).filter((t) => t.estado === "Activo").map((t) => ({ id: t.id, nombre: nombreTarjeta(t), productoId: t.productoId })),
-    miembros: miembros.map((m) => ({ id: m.id, nombre: m.nombre })),
+    miembros: miembros.map((m) => ({ id: m.id, nombre: m.nombre, principal: m.rol === "Principal" })),
     contrapartes: await opcionesContraparte(db, perfilId),
-    reglas: (await historialReglas(db, perfilId)).map((r) => ({ desde: r.vigenteDesde, partes: r.partes.map((p) => `${p.nombre} ${p.porcentaje} %`).join(", ") })),
+    /** El predeterminado de lo compartido. */
+    reparto: await repartoPredeterminado(db, perfilId),
   };
 }
 export type OpcionesMovimiento = Awaited<ReturnType<typeof opcionesMovimiento>>;
@@ -237,6 +238,7 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
       SELECT m.nombre, v.parte::text FROM vw_transaccion_parte_miembro v
         JOIN miembro m ON m.perfil_id = v.perfil_id AND m.id = v.miembro_id
        WHERE v.perfil_id = ${perfilId} AND v.transaccion_id = ${id}::uuid ORDER BY m.rol, m.nombre`),
+    reparto: await repartoDe(db, perfilId, id),
     deben: await consulta<{ id: string; quien: string; monto: string; estado: (typeof cuentaPorCobrar.$inferSelect)["estado"]; pendiente: string; condonado: string | null; notas: string | null; compromiso: string | null; reducido: string; contraparteId: string }>(sql`
       SELECT x.id::text, k.nombre AS quien, k.id::text AS "contraparteId", x.monto::text, x.estado,
              COALESCE((SELECT sum(j.monto) FROM cuenta_por_cobrar_ajuste j WHERE j.perfil_id = x.perfil_id AND j.cuenta_por_cobrar_id = x.id), 0)::text AS reducido, v.saldo_por_cobrar::text AS pendiente, x.monto_condonado::text AS condonado,

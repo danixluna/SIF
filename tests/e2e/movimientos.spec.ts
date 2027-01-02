@@ -44,11 +44,7 @@ test("registrar, clasificar y buscar movimientos, y cobrar lo que deben", async 
   await expect(campo("De quién es el gasto").locator("option:checked")).toHaveText("Sam");
   await campo("Monto (MXN)").fill("250");
   await campo("Categoría").selectOption({ label: "Alimentación" });
-  await campo("A quién le pagaste (opcional)").fill("fonda");
-  await boton("Registrar gasto").click();
-  await expect(page.getByText("Elige a fonda de la lista o agrega a fonda como nueva.")).toBeVisible();
-  await boton("Agregar “fonda” como nueva").click();
-  await campo("Es nueva. ¿Qué es?").selectOption({ label: "Empresa" });
+  await campo("A quién le pagaste (opcional)").fill("fonda"); // basta con el nombre
   await boton("Registrar gasto").click();
   await expect(page.getByText("Se registró el gasto de $250.00 MXN.")).toBeVisible();
   await expect(campo("Monto (MXN)")).toHaveValue("");
@@ -60,7 +56,7 @@ test("registrar, clasificar y buscar movimientos, y cobrar lo que deben", async 
   await campo("A quién le pagaste (opcional)").fill("Fon");
   await boton("fonda").click();
   await campo("De quién es el gasto").selectOption({ label: "Compartido" });
-  await expect(page.getByText("Se reparte Sam 50.00 %, Alex 50.00 %, con la regla vigente en esa fecha.")).toBeVisible();
+  await expect(page.getByText("Se reparte Sam 50.00 % ($500.00 MXN), Alex 50.00 % ($500.00 MXN).")).toBeVisible();
   await boton("Agregar quién te debe").click();
   await campo("Quién te debe").fill("Luis");
   await boton("Agregar “Luis” como nueva").click();
@@ -153,6 +149,30 @@ test("registrar, clasificar y buscar movimientos, y cobrar lo que deben", async 
   await seccion("Lo que te deben de este gasto").getByRole("link", { name: /^\$100\.00 MXN/ }).click();
   await expect(page.getByRole("heading", { name: "Luis te pagó" })).toBeVisible();
   await expect(page.getByText("No cuenta como ingreso: es dinero que ya era suyo.")).toBeVisible();
+
+  // EP-12 HU-02: un reparto solo de este gasto. Los centavos van sin cero, y la misma persona nueva cobra y debe.
+  await page.goto("/movimientos/nuevo");
+  await campo("De dónde salió").selectOption({ label: "Cartera" });
+  await campo("Monto (MXN)").fill("100");
+  await campo("Categoría").selectOption({ label: "Alimentación" });
+  await campo("A quién le pagaste (opcional)").fill("Doña Mary");
+  await boton("Agregar “Doña Mary” como nueva").click();
+  await campo("Es nueva. ¿Qué es?").selectOption({ label: "Negocio o comercio" });
+  await campo("De quién es el gasto").selectOption({ label: "Compartido" });
+  await boton("Agregar quién te debe").click();
+  await page.getByRole("button", { name: /^Doña Mary/ }).click();
+  await expect(campo("Es nueva. ¿Qué es?")).toHaveCount(1);
+  await campo("Cuánto te debe (MXN)").fill(".08");
+  await boton("Cambiar solo en este").click();
+  await campo("Sam").fill("25");
+  await campo("Alex").fill("75");
+  await expect(page.getByText("$74.94 MXN")).toBeVisible();
+  await foto(page, "1-reparto-propio");
+  await boton("Registrar gasto").click();
+  await expect(page.getByText("Se registró el gasto de $100.00 MXN.")).toBeVisible();
+  await page.goto("/contrapartes");
+  await expect(page.getByText("Doña Mary", { exact: true })).toHaveCount(1);
+  await expect(page.locator("[data-slot=badge]", { hasText: "Negocio o comercio" })).toBeVisible();
 
   for (const id of ["11111111-1111-4111-8111-111111111111", "x"]) expect((await page.goto(`/movimientos/${id}`))!.status()).toBe(404);
 });

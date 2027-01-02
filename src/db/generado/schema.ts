@@ -35,7 +35,7 @@ export const rolMiembro = pgEnum("rol_miembro", ['Principal', 'Pareja', 'Otro'])
 export const sentidoMeta = pgEnum("sentido_meta", ['Aportacion', 'Retiro'])
 export const tipoAviso = pgEnum("tipo_aviso", ['PreventivoDiaMenos3', 'PreventivoDiaLimite', 'Vencido', 'Reaviso'])
 export const tipoConceptoPresupuestal = pgEnum("tipo_concepto_presupuestal", ['IngresoEsperado', 'Servicio', 'Deuda', 'AhorroProgramado', 'GastoOperativo'])
-export const tipoContraparte = pgEnum("tipo_contraparte", ['Persona', 'Empresa', 'InstitucionFinanciera', 'Gobierno', 'Organizacion', 'Otro'])
+export const tipoContraparte = pgEnum("tipo_contraparte", ['Persona', 'Negocio', 'Empresa', 'InstitucionFinanciera', 'Gobierno', 'Organizacion', 'Otro'])
 export const tipoContrato = pgEnum("tipo_contrato", ['PlazoFijo', 'Indeterminado'])
 export const tipoCuenta = pgEnum("tipo_cuenta", ['Bancaria', 'BilleteraDigital', 'Efectivo'])
 export const tipoDecision = pgEnum("tipo_decision", ['Planeada', 'Reactiva', 'Impulsiva'])
@@ -390,6 +390,7 @@ export const reglaReparto = pgTable("regla_reparto", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
 	vigenteDesde: date("vigente_desde").notNull(),
+	predeterminada: boolean().default(false).notNull(),
 });
 
 export const reglaRepartoMiembro = pgTable("regla_reparto_miembro", {

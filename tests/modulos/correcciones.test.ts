@@ -10,7 +10,7 @@ import { mensajeDeRechazo } from "@/lib/mensajes";
 import { crearCuenta, type NuevaCuenta } from "@/modules/productos/cuentas";
 import { crearApartado } from "@/modules/productos/apartados";
 import { condonar, listarPorCobrar, registrarCobro } from "@/modules/reparto/porCobrar";
-import { guardarRegla } from "@/modules/reparto/reglas";
+import { guardarReparto } from "@/modules/reparto/reglas";
 import { COMPARTIDO } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, listarMovimientos, opcionesMovimiento } from "@/modules/transacciones/consultas";
 import { ajustesPosteriores, corregirMovimiento, deshacerMovimiento, type DatosReversion } from "@/modules/transacciones/correcciones";
@@ -41,7 +41,7 @@ const falla = async (promesa: Promise<unknown>) => {
 async function nuevo() {
   const p = await crearPerfil(sql);
   const como = <T>(fn: (db: Db) => Promise<T>) => comoUsuario(cliente.db, p.usuarioId, fn);
-  await como((db) => guardarRegla(db, p.perfilId, "2027-01-01", { [p.a]: "50", [p.b]: "50" }));
+  await como((db) => guardarReparto(db, p.perfilId, { [p.a]: "50", [p.b]: "50" }));
   const cuenta = (nombre: string, inicial = "5000", cambios: Partial<NuevaCuenta> = {}) =>
     como((db) => crearCuenta(db, p.perfilId, { nombre, tipoCuenta: "Efectivo", moneda: "MXN", titulares: { [p.a]: "100" }, saldoInicial: inicial, fechaSaldo: "2027-01-01", ...cambios }, HOY));
   const [bbva, nu] = [await cuenta("BBVA A"), await cuenta("Nu B", "5000", { titulares: { [p.b]: "100" } })];
@@ -66,6 +66,25 @@ async function nuevo() {
 }
 
 describe("EP-10 HU-12 · corregir", () => {
+  it("EP-12 HU-02: cambiar solo el reparto corrige el movimiento; con el mismo, no hay nada que corregir", async () => {
+    const s = await nuevo();
+    const reparto = (criterio: string, a: string, b: string) => ({ criterio, valores: { [s.a]: a, [s.b]: b } });
+    const datos = await s.gasto({ deQuien: COMPARTIDO });
+    const id = await s.registrar(datos);
+    expect(await falla(s.corregir(id, datos))).toMatch(/No cambiaste nada/);
+    // El predeterminado cambió después: el movimiento conserva el suyo.
+    await s.como((db) => guardarReparto(db, s.perfilId, { [s.a]: "60", [s.b]: "40" }));
+    expect(await falla(s.corregir(id, { ...datos, reparto: reparto("porcentaje", "50", "50") }))).toMatch(/No cambiaste nada/);
+    const r = await s.corregir(id, { ...datos, reparto: reparto("monto", "300", "500") });
+    expect(r.como).toBe("nuevo");
+    expect(Object.values(await s.partes(r.id)).sort()).toEqual(["300.0000", "500.0000"]);
+    // Con una devolución parcial, los montos son los que quedan.
+    await s.deshacer(r.id, { monto: "200" });
+    expect((await s.ver(r.id)).reparto).toMatchObject(reparto("monto", "225.0000", "375.0000"));
+    expect(await falla(s.corregir(r.id, { ...datos, monto: "600", reparto: reparto("monto", "225", "375") }))).toMatch(/No cambiaste nada/);
+    await s.cuadra();
+  });
+
   it("CP-26, cuenta equivocada: devuelve el dinero a una y lo toma de la otra, con la cadena a la vista", async () => {
     const s = await nuevo();
     const datos = await s.gasto({ notas: "Súper" });

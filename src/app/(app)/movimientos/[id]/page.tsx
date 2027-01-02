@@ -14,6 +14,7 @@ import { esCero, formatearMonto } from "@/lib/dinero";
 import { fechaCorta, fechaHora, fechaLarga } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { nombreEstado } from "@/modules/reparto/porCobrar";
+import { describirReparto } from "@/modules/reparto/reglas";
 import { TIPOS } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, nombreTarjeta, opcionesCategoria } from "@/modules/transacciones/consultas";
 import { avisoDisponible } from "@/modules/transacciones/movimientos";
@@ -133,7 +134,7 @@ export default async function PaginaMovimiento({ params, searchParams }: { param
             ))}
           </ul>
           {m.esCobro && <p className="text-sm text-muted-foreground">No cuenta como ingreso: es dinero que ya era suyo.</p>}
-          {m.ambito === "Compartido" && !m.esCobro && <p className="text-sm text-muted-foreground">Compartido, con la regla de reparto que regía ese día.</p>}
+          {m.ambito === "Compartido" && !m.esCobro && <p className="text-sm text-muted-foreground">Compartido: {m.reparto?.criterio === "porcentaje" ? describirReparto(m.reparto.partes) : "se repartió por monto"}.</p>}
         </Seccion>
       )}
       {m.deben.length > 0 && (

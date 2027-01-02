@@ -7,12 +7,21 @@ export type Moneda = "MXN" | "USD";
 export function leerMonto(valor: string, campo: string, { negativo = false, decimales = 4 } = {}): string {
   const texto = valor.trim().replace(/^([-−]?)\s*\$?\s*/, (_, signo: string) => (signo ? "-" : ""));
   if (!texto) throw new ErrorSif(`Falta ${campo}.`);
-  const partes = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(texto);
-  const enteros = partes?.[2]!.replaceAll(",", "");
+  const partes = /^(-?)(\d{1,3}(?:,\d{3})+|\d+|(?=\.\d))(?:\.(\d*))?$/.exec(texto); // ".08" vale 0.08
+  const enteros = partes && (partes[2]!.replaceAll(",", "") || "0");
   if (!partes || enteros!.length > 12) throw new ErrorSif(`Revisa ${campo}: escribe solo números, por ejemplo 1,234.50.`);
   if ((partes[3]?.length ?? 0) > decimales) throw new ErrorSif(`Revisa ${campo}: puede llevar hasta ${decimales} decimales.`);
   if (partes[1] && !negativo) throw new ErrorSif(`Revisa ${campo}: no puede ser negativo.`);
   return `${partes[1]}${enteros}${partes[3] ? `.${partes[3]}` : ""}`;
+}
+
+/** Para leer mientras se escribe: null si aún no es un monto. */
+export function montoONada(texto: string): string | null {
+  try {
+    return leerMonto(texto, "el monto");
+  } catch {
+    return null;
+  }
 }
 
 export const esCero = (monto: string) => /^-?0*(\.0*)?$/.test(monto);
