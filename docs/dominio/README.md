@@ -76,7 +76,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 ### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
 
 - Revertir y corregir un movimiento (EP-10 HU-10 y HU-12) se adelantaron del Sprint 4. Falta lo que depende de otras épicas: capital de una inversión y signo de un Ajuste en una deuda (Sprint 3), y `CorteAsignado` de una reversión por Ajuste (Sprint 6).
-- Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Movimientos planeados: con la primera que los genere.
+- Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Servicio ya está (Sprint 4).
 
 ### Sprint 3: deudas, tarjetas de crédito e inversiones (EP-4 y EP-3 HU-08 y HU-09; 0017)
 
@@ -87,8 +87,8 @@ También por confirmar. Donde los documentos no dicen cómo, se eligió esto:
 46. **Avisos (HU-11):** solo dentro de la app, en todas las pantallas, porque no hay correo ni proceso diario. Cada uno se registra una vez; el de 3 días antes sale la primera vez que se abre la app entre ese día y la víspera. El mensaje se ve hasta que se cubre el mínimo o llega el siguiente corte. Solo cuenta el último estado de cuenta de cada tarjeta.
 47. **Reaviso (CP-71):** si en el mismo paso se deshace un pago y se registra el correcto, no hay aviso.
 48. **Costo del crédito (P1-07):** en una tarjeta de crédito no se muestra, porque no tiene un monto original; en su lugar va la suma de intereses y comisiones registrados. Una disposición posterior (Transferencia que sale de la deuda) cuenta como dinero recibido.
-49. **Confirmar otra vez un estado de cuenta (HU-10)** solo cambia lo que dijo el banco, no el saldo al corte guardado.
-50. **Movimiento corregido de un periodo ya cerrado:** la reversión lleva la fecha de hoy (punto 32), pero desde 0019 un estado de cuenta Estimado queda sin el error (punto 68). Uno Confirmado no cambia.
+49. **Confirmar otra vez un estado de cuenta (HU-10)** solo cambia lo que dijo el banco.
+50. **Movimiento corregido de un periodo ya cerrado:** la reversión lleva la fecha de hoy (punto 32), pero los estados de cuenta quedan sin el error (puntos 68 y 70).
 51. **Tarjeta de crédito en ceros:** queda Liquidada (P-04), pero se sigue mostrando entre las activas y su nombre no se puede repetir. Si ya no se usa, se archiva (punto 65).
 52. **Categoría base "Intereses"**, subcategoría de Comisiones, con clave `intereses`: de ahí salen los intereses del periodo. A los perfiles que ya tenían una con ese nombre se les conserva.
 53. **Capital de una inversión al deshacer una venta (P1-13):** regresa exactamente lo que la venta quitó, que se guarda en `transaccion.capital_retirado`. El capital capturado en "ya la tenía" no se edita después.
@@ -110,13 +110,23 @@ Luna decidió que una compra a meses cuenta completa el día de la compra, que v
 61. **Devolución parcial de una compra a meses (T-1):** abona a la tarjeta y las mensualidades siguen igual. Si se devuelve todo, se quitan.
 62. **Una ya empezada (T-1)** nunca es un gasto. Si lo que falta no estaba en el saldo, entra con un Ajuste; ese Ajuste no se corrige, se deshace y se registra otra vez.
 63. **Mínimo con mensualidades (T-1, PM-09):** la regla de Banco de México sobre lo que no está a meses, más las mensualidades del corte, sin pasar del saldo menos lo que aún no vence. Eso último es también el pago estimado para no generar intereses; no cambia la situación "Sin intereses", que pide el dato del banco.
-64. **Ciclo por días (T-2):** de 7 a 60 días, con 1 a 60 para pagar, desde la fecha de un corte conocido, pasado o futuro. Al cambiar el ciclo, los estados de cuenta ya creados no cambian y las mensualidades que faltan pasan a los cortes nuevos.
+64. **Ciclo por días (T-2):** de 7 a 60 días, con 1 a 60 para pagar, desde la fecha de un corte conocido, pasado o futuro. Al cambiar el ciclo, las mensualidades que faltan pasan a los cortes nuevos; los estados de cuenta ya creados, según el punto 71.
 65. **Archivar (T-3)** pide saldo 0, también sin saldo a favor. Al recuperarla queda Liquidada. Su nombre queda libre mientras está archivada.
 66. **Deuda liquidada al registrar (T-3):** no se ofrece. Sí una tarjeta en ceros, una deuda con saldo a favor y la del movimiento que se corrige.
 67. **Pagado antes de SIF (T-4):** si se deja vacío al crear, es lo recibido menos lo que se debe, si es mayor que 0. Las deudas que ya existían quedan en 0 y se pueden editar.
-68. **Qué es un error (T-5):** lo que se revirtió con un Ajuste o lo que tiene un movimiento correcto en su lugar. En un estado de cuenta Estimado cuenta en la fecha del error; uno Confirmado no cambia. Cuadrar con una fecha pasada usa la misma regla.
+68. **Qué es un error (T-5):** lo que se revirtió con un Ajuste o lo que tiene un movimiento correcto en su lugar. En un estado de cuenta cuenta en la fecha del error (punto 70). Cuadrar con una fecha pasada usa la misma regla.
 
-Los pagos a futuro son los movimientos planeados de EP-10 HU-02 a HU-04 (Sprint 4).
+### Sprint 4: servicios y movimientos planeados (EP-5 y EP-10; decisiones U-1 a U-7, 2-ene-2027; 0020 y 0021)
+
+Luna pidió los signos de la lista y que el estado de cuenta se recalcule al cambiar la fecha de corte o con ajustes y correcciones. Lo que no dijo cómo, se resolvió así y queda por confirmar:
+
+69. **Signos en la lista (U-1; pedido de Luna):** un gasto en negativo, un ingreso en positivo y una transferencia sin signo. Un ajuste lleva − si deja al hogar con menos: baja una cuenta o sube una deuda. Es solo la forma de mostrarlo; los saldos no cambian.
+70. **Recalcular un estado de cuenta Confirmado (U-2; pedido de Luna):** cambian las cifras que calcula SIF (saldo al corte, intereses, sugeridos). El mínimo, el pago sin intereses y el saldo que se copiaron del banco nunca cambian.
+71. **Cambiar las fechas de corte (U-3):** la app pregunta por qué. Si estaban mal, los estados de cuenta se rehacen con las fechas correctas; si las cambió el banco, valen desde el siguiente corte.
+72. **Movimientos planeados (U-4):** no tocan saldos y al confirmarlos se conserva lo esperado. Se ven en "Por venir". Uno anulado queda a la vista; borrar es solo para lo anotado por error. Un ajuste no se planea.
+73. **Servicio (U-5):** además de lo que pide EP-5 HU-01, guarda con qué se paga (de ahí sale su moneda; sin eso, pesos) y la categoría de sus gastos, las dos opcionales. El método de pago es "Lo pago yo cada vez" o "Se cobra solo". Entre los activos no se repite el nombre, y lo cuida la base.
+74. **Próximo pago de un servicio (U-6):** el que sigue al último anotado. Si la primera fecha es vieja, no se proponen los pagos de antes de hoy. Un gasto del servicio puede ser un cargo extra, que no cuenta como uno de sus pagos.
+75. **Etiquetas y archivos (U-7):** hasta 10 de cada uno por movimiento. Al corregirlo pasan al movimiento correcto.
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 

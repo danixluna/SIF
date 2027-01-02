@@ -96,10 +96,18 @@ describe("EP-4 HU-01 y HU-02 · crear y editar", () => {
   it("editar cambia las condiciones, no el saldo; en una tarjeta, desde el siguiente corte", async () => {
     const s = await nuevo();
     const id = await s.tarjeta();
-    await s.como((db) => editarDeuda(db, s.perfilId, id, { nombre: "Platino", contraparte: { nombre: "Banco Rojo" }, titulares: { [s.a]: "50", [s.b]: "50" }, diaCorte: "20", diaLimite: "5", limiteCredito: "" }, HOY));
+    await s.como((db) => editarDeuda(db, s.perfilId, id, { nombre: "Platino", contraparte: { nombre: "Banco Rojo" }, titulares: { [s.a]: "50", [s.b]: "50" }, diaCorte: "20", diaLimite: "5", limiteCredito: "", cortes: "banco" }, HOY));
     expect(await s.ver(id)).toMatchObject({ contraparte: "Banco Rojo", deuda: { nombre: "Platino", saldoPendiente: "11652.0000", diaCorte: 20, limiteCredito: null }, titulares: [{ porcentaje: "50.00" }, { porcentaje: "50.00" }] });
     await s.alDia("2026-02-25");
     expect((await s.estados(id)).map((e) => [e.inicio, e.corte, e.limite])).toEqual([["2026-02-11", "2026-02-20", "2026-03-05"], ["2026-01-11", "2026-02-10", "2026-02-28"]]);
+  });
+
+  it("U-3: si las fechas estaban mal, los estados de cuenta se rehacen con las correctas", async () => {
+    const s = await nuevo();
+    const id = await s.tarjeta();
+    await s.como((db) => editarDeuda(db, s.perfilId, id, { nombre: "Platino", contraparte: { nombre: "Banco Rojo" }, titulares: { [s.a]: "100" }, diaCorte: "20", diaLimite: "5", limiteCredito: "" }, HOY));
+    await s.alDia("2026-02-25");
+    expect((await s.estados(id)).map((e) => [e.inicio, e.corte, e.limite])).toEqual([["2026-01-21", "2026-02-20", "2026-03-05"], ["2025-12-21", "2026-01-20", "2026-02-05"]]);
   });
 });
 
@@ -195,9 +203,9 @@ describe("EP-4 HU-09 a HU-11 · estado de cuenta", () => {
     const confirmar = (d: Parameters<typeof confirmarEstadoCuenta>[3]) => s.como((db) => confirmarEstadoCuenta(db, s.perfilId, e!.id, d));
     expect(await falla(confirmar({ minimo: "1322.78", sinIntereses: "1000" }))).toMatch(/no puede ser menor/);
     await confirmar({ minimo: "1,322.78", sinIntereses: "12150", saldoBanco: "12150" });
-    expect((await s.estados(id))[0]).toMatchObject({ estado: "Confirmado", saldo: "12000.0000", saldoHoy: "12000.0000", minimo: "1322.7800", faltaMinimo: "1322.7800" });
+    expect((await s.estados(id))[0]).toMatchObject({ estado: "Confirmado", saldo: "12000.0000", minimo: "1322.7800", faltaMinimo: "1322.7800" });
     await s.como((db) => cuadrarSaldo(db, s.perfilId, id, { saldoReal: "12150", fecha: "2026-02-10", nota: "Según el banco" }, HOY));
-    expect((await s.estados(id))[0]).toMatchObject({ saldo: "12000.0000", saldoHoy: "12150.0000" });
+    expect((await s.estados(id))[0]).toMatchObject({ estado: "Confirmado", saldo: "12150.0000", saldoBanco: "12150.0000", minimo: "1322.7800", sugerido: "525.0300" });
     const otro = await nuevo();
     expect(await falla(otro.como((db) => confirmarEstadoCuenta(db, otro.perfilId, e!.id, { minimo: "1" })))).toMatch(/no existe/);
     await s.cuadra();

@@ -1,4 +1,5 @@
 import { esCero, formatearMonto, type Moneda } from "@/lib/dinero";
+import { fechaCorta } from "@/lib/fechas";
 import { DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS } from "@/modules/transacciones/catalogos";
 import type { CambioBitacora } from "@/modules/transacciones/consultas";
 
@@ -16,8 +17,8 @@ const CATALOGOS: Record<string, Record<string, string>> = { motivo: MOTIVOS, tip
 
 /** HU-09: cada renglón de la bitácora en palabras. Vacío si no dice nada que le sirva a la persona. */
 export function contarCambio(c: CambioBitacora, moneda: Moneda, categorias: Map<string, string>): string[] {
-  if (c.accion === "Alta" || c.accion === "Reversion") return ["Se registró."];
   const { antes, despues } = c;
+  if (c.accion === "Alta" || c.accion === "Reversion") return [despues?.estado_transaccion === "Planeada" ? `Se anotó, para el ${fechaCorta(despues.fecha_esperada!)}, por ${formatearMonto(despues.monto_esperado!, moneda)}.` : "Se registró."];
   if (!antes || !despues) return [];
   if (c.entidad === "cuenta_por_cobrar") {
     if (!despues.estado || despues.estado === antes.estado) return [];
@@ -25,9 +26,16 @@ export function contarCambio(c: CambioBitacora, moneda: Moneda, categorias: Map<
     const monto = despues.monto_condonado;
     return [`Se dio por perdido lo que debía ${c.quien}${monto && !esCero(monto) ? `: ${formatearMonto(monto, moneda)}` : ""}.`];
   }
+  if (antes.estado_transaccion === "Planeada" && despues.estado_transaccion !== "Planeada") return [despues.estado_transaccion === "Anulada" ? "Se anuló: ya no iba a pasar." : "Se confirmó: ya pasó."];
+  const esperado: string[] = [];
+  // La bitácora solo guarda lo que cambió, y estos campos solo cambian en un planeado.
+  if (antes.fecha_esperada !== despues.fecha_esperada) esperado.push(`Se cambió la fecha: antes ${fechaCorta(antes.fecha_esperada!)}, ahora ${fechaCorta(despues.fecha_esperada!)}.`);
+  if (antes.monto_esperado !== despues.monto_esperado) esperado.push(`Se cambió el monto: antes ${formatearMonto(antes.monto_esperado!, moneda)}, ahora ${formatearMonto(despues.monto_esperado!, moneda)}.`);
+  if (["producto_origen_id", "producto_destino_id", "tarjeta_id", "contraparte_id", "ambito", "responsable_miembro_id"].some((x) => (antes[x] ?? null) !== (despues[x] ?? null))) esperado.push("Se cambió la cuenta, la contraparte o de quién es.");
+  if ((antes.servicio_id ?? null) !== (despues.servicio_id ?? null)) esperado.push(despues.servicio_id ? "Se ligó a un servicio." : "Se quitó de su servicio.");
   const nombre = (campo: string, valor: string | null | undefined) =>
     !valor ? "vacío" : campo === "categoria_id" ? (categorias.get(valor) ?? "otra categoría") : `${CATALOGOS[campo]?.[valor] ?? valor}`;
-  return Object.keys(CAMPOS)
+  return esperado.concat(Object.keys(CAMPOS)
     .filter((campo) => (antes[campo] ?? null) !== (despues[campo] ?? null))
-    .map((campo) => `${CAMPOS[campo]}: antes ${nombre(campo, antes[campo])}, ahora ${nombre(campo, despues[campo])}.`);
+    .map((campo) => `${CAMPOS[campo]}: antes ${nombre(campo, antes[campo])}, ahora ${nombre(campo, despues[campo])}.`));
 }

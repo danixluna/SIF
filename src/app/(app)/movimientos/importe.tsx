@@ -2,9 +2,12 @@ import { esNegativo, formatearMonto, type Moneda } from "@/lib/dinero";
 import { cn } from "@/lib/utils";
 import type { MovimientoListado } from "@/modules/transacciones/consultas";
 
-/** El monto con su sentido: lo que sale con −, lo que entra con +, y una transferencia sin signo. */
+/**
+ * El monto con su sentido (U-1): un gasto con −, un ingreso con + y una transferencia sin signo. Un ajuste lleva − si deja al hogar
+ * con menos: baja lo que hay en una cuenta o sube lo que se debe. En una deuda, el destino es lo que sube (RT-02).
+ */
 export function Importe({ movimiento: m, valor = m.monto, className }: { movimiento: MovimientoListado; valor?: string; className?: string }) {
-  const sale = m.tipo === "Gasto" || (m.tipo === "Ajuste" && m.origen !== null);
+  const sale = m.tipo === "Gasto" || (m.tipo === "Ajuste" && (m.origen !== null) !== m.enDeuda);
   const signo = m.tipo === "Transferencia" || esNegativo(valor) ? "" : sale ? "−" : "+";
   return (
     <span className={cn("whitespace-nowrap tabular-nums", className)}>

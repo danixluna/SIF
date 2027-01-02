@@ -17,6 +17,7 @@ const MENSAJES: Record<string, string> = {
   SIFI1: "Una transacción anulada ya no se modifica.",
   SIFI2: "Una transacción Confirmada no se anula: se revierte.",
   SIFI3: "Una transacción Confirmada no se edita: se revierte y se registra el movimiento correcto.",
+  SIFI6: "Solo se borra un movimiento planeado. Uno confirmado se deshace.",
   SIFI5: "El reparto y las cuentas por cobrar de una transacción Confirmada no cambian.",
   SIFO1: "Ese pago ya se generó para esa fecha.",
   SIFR1: "Solo se revierte una transacción Confirmada.",

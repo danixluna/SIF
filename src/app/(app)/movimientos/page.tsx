@@ -7,8 +7,9 @@ import { Seleccion } from "@/components/seleccion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatearMonto } from "@/lib/dinero";
-import { fechaLarga } from "@/lib/fechas";
+import { fechaCorta, fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
+import { opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { listarTarjetas } from "@/modules/tarjetas/tarjetas";
 import { AMBITOS, ESTADOS, opciones, TIPOS, VINCULOS } from "@/modules/transacciones/catalogos";
@@ -17,9 +18,12 @@ import { Importe, llegada, marcaCorreccion, tituloMovimiento } from "./importe";
 
 export const metadata = { title: "Movimientos" };
 
-const FILTROS = ["desde", "hasta", "tipo", "cuenta", "categoria", "tarjeta", "ambito", "vinculo", "estado"] as const;
+const FILTROS = ["desde", "hasta", "tipo", "cuenta", "categoria", "tarjeta", "ambito", "vinculo", "etiqueta", "estado"] as const;
 
-function Movimiento({ m, suParte }: { m: MovimientoListado; suParte: boolean }) {
+/** Cuántos de lo que viene se ven de una vez. */
+const PLANEADOS = 5;
+
+function Movimiento({ m, suParte, para, atrasado }: { m: MovimientoListado; suParte: boolean; /** En lo que viene, para cuándo es. */ para?: string; atrasado?: boolean }) {
   const titulo = tituloMovimiento(m);
   const marca = marcaCorreccion(m);
   const ajeno = suParte && m.parte !== null;
@@ -28,7 +32,8 @@ function Movimiento({ m, suParte }: { m: MovimientoListado; suParte: boolean }) 
       <Link href={`/movimientos/${m.id}`} className="grid gap-0.5 px-4 py-3 hover:bg-accent/50">
         <span className="flex flex-wrap items-baseline gap-x-3">
           <span className="min-w-0 font-medium break-words">{titulo}</span>
-          {m.estado !== "Confirmada" && <Badge variant="outline">{ESTADOS[m.estado]}</Badge>}
+          {para && <Badge variant={atrasado ? "destructive" : "secondary"}>{para}</Badge>}
+          {m.estado !== "Confirmada" && !para && <Badge variant="outline">{ESTADOS[m.estado]}</Badge>}
           {marca && <Badge variant="outline">{marca}</Badge>}
           <Importe movimiento={m} valor={ajeno ? m.parte! : m.monto} className="ml-auto font-medium" />
         </span>
@@ -58,14 +63,18 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
   const filtros = Object.fromEntries(FILTROS.flatMap((f) => (consulta[f] ? [[f, consulta[f]]] : []))) as Partial<Record<(typeof FILTROS)[number], string>>;
   const pagina = /^[1-9]\d{0,5}$/.test(consulta.pagina ?? "") ? Number(consulta.pagina) : 1;
   const correcciones = consulta.correcciones === "1";
-  const { miembros, miembro, filas, total, ocultos, productos, categorias, tarjetas } = await conPerfil(async (db, p) => {
+  const limpia = Object.keys(filtros).every((f) => f === "cuenta");
+  const { miembros, miembro, filas, total, ocultos, productos, categorias, tarjetas, etiquetas, planeados } = await conPerfil(async (db, p) => {
     const miembros = (await listarMiembros(db, p.id)).filter((m) => m.estado === "Activo");
     const miembro = miembros.find((m) => m.id === consulta.miembro);
     const { cuenta, ...otros } = filtros;
     return {
       miembros,
       miembro,
-      ...(await listarMovimientos(db, p.id, { ...otros, producto: cuenta, miembro: miembro?.id, correcciones, pagina })),
+      // Sin buscar nada, lo planeado va aparte, primero lo más próximo.
+      ...(await listarMovimientos(db, p.id, { ...otros, producto: cuenta, miembro: miembro?.id, correcciones, pagina, sinPlaneados: limpia })),
+      planeados: limpia && pagina === 1 ? await listarMovimientos(db, p.id, { producto: cuenta, miembro: miembro?.id, estado: "Planeada", ascendente: true }) : null,
+      etiquetas: await opcionesEtiqueta(db, p.id),
       productos: await opcionesProducto(db, p.id),
       categorias: await opcionesCategoria(db, p.id),
       tarjetas: await listarTarjetas(db, p.id),
@@ -79,6 +88,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
     return q.size > 0 ? `/movimientos?${q}` : "/movimientos";
   };
   const activos = Object.keys(filtros).length;
+  const fechaHoy = hoy();
   const dias = [...new Set(filas.map((m) => m.fecha))];
   const con = (valor: string | undefined) => ({ vacia: "Todas", defaultValue: valor ?? "" });
   return (
@@ -111,6 +121,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
             {tarjetas.length > 0 && <Seleccion id="tarjeta" etiqueta="Tarjeta" opciones={tarjetas.map((t) => [t.id, nombreTarjeta(t)])} {...con(filtros.tarjeta)} />}
             <Seleccion id="ambito" etiqueta="De quién es" opciones={opciones(AMBITOS)} {...con(filtros.ambito)} vacia="De una persona o compartido" />
             <Seleccion id="vinculo" etiqueta="Ligado a" opciones={opciones(VINCULOS)} {...con(filtros.vinculo)} vacia="Cualquier cosa o nada" />
+            {etiquetas.length > 0 && <Seleccion id="etiqueta" etiqueta="Etiqueta" opciones={etiquetas.map((e) => [e.id, e.nombre])} {...con(filtros.etiqueta)} />}
             <Seleccion id="estado" etiqueta="Estado" opciones={opciones(ESTADOS)} {...con(filtros.estado)} vacia="Todos" />
             <div className="flex items-center gap-4 sm:col-span-2">
               <Button type="submit" variant="outline">
@@ -126,6 +137,17 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
           </Enlace>
         )}
       </div>
+      {planeados && planeados.filas.length > 0 && (
+        <section className="grid gap-2">
+          <h2 className="text-sm font-semibold">Por venir</h2>
+          <ul aria-label="Por venir" className="divide-y overflow-hidden rounded-lg border bg-card">
+            {planeados.filas.slice(0, PLANEADOS).map((m) => (
+              <Movimiento key={m.id} m={m} suParte={suParte} para={m.fecha < fechaHoy ? `Era para el ${fechaCorta(m.fecha)}` : m.fecha === fechaHoy ? "Hoy" : fechaCorta(m.fecha)} atrasado={m.fecha < fechaHoy} />
+            ))}
+          </ul>
+          {planeados.total > PLANEADOS && <Enlace href={irA({ estado: "Planeada" })}>Ver los {planeados.total}</Enlace>}
+        </section>
+      )}
       {filas.length > 0 ? (
         <div className="grid gap-5">
           <p className="text-sm text-muted-foreground">{total === 1 ? "1 movimiento" : `${total.toLocaleString("es-MX")} movimientos`}</p>
@@ -143,7 +165,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
           ))}
           <Paginas pagina={pagina} total={total} porPagina={POR_PAGINA} irA={(n) => irA({ pagina: String(n) })} />
         </div>
-      ) : (
+      ) : planeados && planeados.filas.length > 0 && activos === 0 ? null : (
         <p>{activos > 0 || miembro || pagina > 1 || ocultos > 0 ? "Ningún movimiento coincide." : "Aún no hay movimientos. Registra tu primer gasto o ingreso."}</p>
       )}
     </>

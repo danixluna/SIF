@@ -8,14 +8,16 @@ import { categoria, deuda, miembro, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import { aEntero, esCero, formatearMonto, leerMonto, restarMontos, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
-import { esFecha, exigirFechaPasada } from "@/lib/fechas";
+import { esFecha, exigirFechaFutura, exigirFechaPasada } from "@/lib/fechas";
 import { esUuid, leerEntero, obligatorio, opcional } from "@/lib/texto";
 import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
 import { leerReparto, type FilaReparto, type RepartoPropio } from "@/modules/reparto/reglas";
+import { leerVinculo, type VinculoServicio } from "@/modules/servicios/vinculo";
+import { guardarEtiquetas } from "@/modules/etiquetas/etiquetas";
 import { COMPARTIDO, DECISIONES, MOTIVOS, NECESIDADES, RESULTADOS, TIPOS, type Tipo } from "./catalogos";
 import { registrarTransaccion, type Hijas, type NuevaTransaccion } from "./confirmarTransaccion";
 
-/** HU-05: todo es opcional. */
+/** HU-05 y HU-13: todo es opcional. */
 export interface Contexto {
   motivo?: string;
   motivoLibre?: string;
@@ -23,10 +25,16 @@ export interface Contexto {
   necesidad?: string;
   resultado?: string;
   notas?: string;
+  /** Sus nombres (HU-13). Sin ellas, no cambian. */
+  etiquetas?: string[];
 }
 
 export interface NuevoMovimiento extends Contexto {
   tipo: string;
+  /** Aún no pasa: se anota con lo que se espera y no mueve saldos (HU-02). */
+  planeado?: boolean;
+  /** Gasto: el servicio que se paga (HU-06). */
+  servicio?: VinculoServicio;
   /** El de un ingreso, gasto o ajuste; en una transferencia, de dónde sale. */
   productoId: string;
   /** Transferencia: a dónde llega. */
@@ -150,9 +158,15 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
   if (!Object.hasOwn(TIPOS, datos.tipo)) throw new ErrorSif("Elige el tipo de movimiento.");
   const tipo = datos.tipo as Tipo;
   const producto = await leerProducto(db, perfilId, datos.productoId, tipo === "Transferencia" ? "Elige de dónde sale el dinero." : "Elige la cuenta.");
-  const montoReal = leerMontoPositivo(datos.monto, "el monto");
-  const fechaReal = exigirFechaPasada(datos.fecha, hoy);
-  const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal, soloReferencia: datos.soloReferencia ?? false };
+  const planeado = datos.planeado ?? false;
+  if (planeado && tipo === "Ajuste") throw new ErrorSif("Un ajuste corrige el saldo de hoy: no se puede planear.");
+  const monto = leerMontoPositivo(datos.monto, "el monto");
+  const fila: NuevaTransaccion = {
+    ...leerContexto(datos), perfilId, tipo, moneda: producto.moneda, soloReferencia: datos.soloReferencia ?? false,
+    ...(planeado
+      ? { estadoTransaccion: "Planeada", montoEsperado: monto, fechaEsperada: exigirFechaFutura(datos.fecha, hoy) }
+      : { estadoTransaccion: "Confirmada", montoReal: monto, fechaReal: exigirFechaPasada(datos.fecha, hoy) }),
+  };
   let porCobrar: Awaited<ReturnType<typeof leerPorCobrar>> = [];
   let reparto: FilaReparto[] | undefined;
   let meses: number | null = null;
@@ -169,10 +183,11 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
     const destino = await leerProducto(db, perfilId, datos.destinoId, "Elige a dónde llega el dinero.");
     if (destino.id === producto.id) throw new ErrorSif("Elige dos cuentas distintas.");
     fila.productoDestinoId = destino.id;
-    if (destino.moneda !== producto.moneda) {
+    // De un planeado, lo que llega se sabe hasta que pasa.
+    if (destino.moneda !== producto.moneda && !planeado) {
       fila.montoDestino = leerMontoPositivo(datos.montoDestino ?? "", "el monto que llegó");
       // P-01: el tipo de cambio sale de los dos montos.
-      const [c] = (await db.execute(sql`SELECT sif.tipo_cambio_resultante(${producto.moneda}::moneda, ${montoReal}::numeric, ${fila.montoDestino}::numeric)::text AS tc`)) as unknown as { tc: string }[];
+      const [c] = (await db.execute(sql`SELECT sif.tipo_cambio_resultante(${producto.moneda}::moneda, ${monto}::numeric, ${fila.montoDestino}::numeric)::text AS tc`)) as unknown as { tc: string }[];
       if (esCero(c!.tc) || c!.tc.split(".")[0]!.length > 12) throw new ErrorSif("Revisa los dos montos: el tipo de cambio que resulta no es posible.");
       fila.tipoCambioAplicado = c!.tc;
     }
@@ -183,22 +198,27 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
       if (!esUuid(datos.tarjetaId)) throw new ErrorSif("Esa tarjeta no existe en tu perfil.");
       fila.tarjetaId = datos.tarjetaId;
     }
-    if (tipo === "Gasto" && datos.meses?.trim()) {
+    if (tipo === "Gasto" && !planeado && datos.meses?.trim()) {
       const [d] = await db.select({ tipo: deuda.tipo }).from(deuda).where(and(eq(deuda.perfilId, perfilId), eq(deuda.id, producto.id)));
       if (d?.tipo !== "TarjetaCredito" || datos.soloReferencia) throw new ErrorSif("Solo una compra con tarjeta de crédito puede ir a meses.");
-      meses = leerMeses(datos.meses, montoReal);
+      meses = leerMeses(datos.meses, monto);
     }
-    if (tipo === "Gasto" && datos.porCobrar?.length) porCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
+    if (tipo === "Gasto" && !planeado && datos.porCobrar?.length) porCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, monto, producto.moneda);
     // Primero terceros, luego hogar (EP-12 HU-03).
-    if (fila.ambito === "Compartido") reparto = await leerReparto(db, perfilId, datos.reparto, restarMontos(montoReal, porCobrar.map((c) => c.monto)), producto.moneda);
+    // Un planeado solo guarda el reparto propio; el predeterminado se toma al confirmarlo.
+    if (fila.ambito === "Compartido" && (!planeado || datos.reparto)) reparto = await leerReparto(db, perfilId, datos.reparto, restarMontos(monto, porCobrar.map((c) => c.monto)), producto.moneda);
   }
   if (tipo !== "Ajuste" && datos.contraparte) fila.contraparteId = await resolverContraparte(db, perfilId, datos.contraparte);
+  if (tipo === "Gasto" && datos.servicio?.servicioId) {
+    const vinculo = (await leerVinculo(db, perfilId, datos.servicio))!;
+    Object.assign(fila, vinculo.fila, { contraparteId: fila.contraparteId ?? vinculo.proveedorId });
+  }
 
   return { fila, porCobrar, reparto, meses };
 }
 
 /** P-04: pagar más de lo que se debe se acepta solo si la persona lo confirma. */
-async function exigirSinSobrepago(db: Db, perfilId: string, fila: NuevaTransaccion): Promise<void> {
+export async function exigirSinSobrepago(db: Db, perfilId: string, fila: NuevaTransaccion): Promise<void> {
   const [d] = (await db.execute(sql`
     SELECT d.nombre, d.saldo_pendiente::text AS saldo, p.moneda FROM deuda d JOIN producto p ON p.perfil_id = d.perfil_id AND p.id = d.id
      WHERE d.perfil_id = ${perfilId} AND d.id = ${fila.productoDestinoId}::uuid AND d.saldo_pendiente < ${fila.montoDestino ?? fila.montoReal}::numeric`)) as unknown as { nombre: string; saldo: string; moneda: Moneda }[];
@@ -208,23 +228,40 @@ async function exigirSinSobrepago(db: Db, perfilId: string, fila: NuevaTransacci
 /** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
 export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
   const { fila, porCobrar, reparto, meses } = await prepararMovimiento(db, perfilId, datos, hoy);
-  if (fila.tipo === "Transferencia" && !datos.sobrepago) await exigirSinSobrepago(db, perfilId, fila);
+  const planeado = fila.estadoTransaccion === "Planeada";
+  if (fila.tipo === "Transferencia" && !planeado && !datos.sobrepago) await exigirSinSobrepago(db, perfilId, fila);
   const id = await registrarTransaccion(db, fila, { reparto, meses, cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
-  return { id, monto: fila.montoReal!, moneda: fila.moneda!, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
+  if (datos.etiquetas?.length) await guardarEtiquetas(db, perfilId, id, datos.etiquetas);
+  return { id, monto: (fila.montoReal ?? fila.montoEsperado)!, moneda: fila.moneda!, aviso: fila.productoOrigenId && !planeado ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }
 
+/** Si se puede cambiar de servicio: un gasto que no corrige a otro, ni se ha corregido o deshecho (RT-05, R-1). */
+export const PUEDE_CAMBIAR_SERVICIO = sql`(transaccion.tipo = 'Gasto' AND transaccion.estado_transaccion <> 'Anulada' AND transaccion.transaccion_corregida_id IS NULL AND transaccion.transaccion_revertida_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM transaccion r WHERE r.perfil_id = transaccion.perfil_id AND transaccion.id IN (r.transaccion_revertida_id, r.transaccion_corregida_id)))`;
+
 /**
- * HU-05: lo que no mueve saldos se puede cambiar después y queda en la bitácora.
- * Un ajuste no lleva categoría, y un cobro conserva la suya (EP-12 HU-04).
+ * HU-05, HU-06 y HU-13: lo que no mueve saldos se puede cambiar después y queda en la bitácora.
+ * Un ajuste no lleva categoría, y un cobro conserva la suya (EP-12 HU-04). Con un servicio, la necesidad es la del servicio.
  */
-export async function clasificarMovimiento(db: Db, perfilId: string, id: string, datos: Contexto & { categoriaId?: string }): Promise<void> {
+export async function clasificarMovimiento(db: Db, perfilId: string, id: string, datos: Contexto & { categoriaId?: string; servicio?: VinculoServicio }): Promise<void> {
   const delPerfil = and(eq(transaccion.perfilId, perfilId), eq(transaccion.id, id));
   const [t] = esUuid(id)
-    ? await db.select({ tipo: transaccion.tipo, categoriaId: transaccion.categoriaId, cobro: transaccion.cuentaPorCobrarId }).from(transaccion).where(delPerfil).for("update")
+    ? await db
+        .select({
+          tipo: transaccion.tipo, estado: transaccion.estadoTransaccion, categoriaId: transaccion.categoriaId, cobro: transaccion.cuentaPorCobrarId, servicioId: transaccion.servicioId,
+          ocurrencia: transaccion.fechaOcurrencia, necesidad: transaccion.necesidadPercibida, cambiaServicio: sql<boolean>`${PUEDE_CAMBIAR_SERVICIO}`,
+        })
+        .from(transaccion).where(delPerfil).for("update")
     : [];
   if (!t) throw new ErrorSif("Ese movimiento no existe en tu perfil.");
-  const contexto = leerContexto(datos);
+  if (t.estado === "Anulada") throw new ErrorSif("Un movimiento anulado ya no cambia.");
+  const contexto: Partial<NuevaTransaccion> = leerContexto(datos);
   if (t.tipo === "Ajuste") obligatorio(datos.notas, "la nota que explica el ajuste", 1000);
+  if (datos.servicio && ((datos.servicio.servicioId || null) !== t.servicioId || (datos.servicio.ocurrencia || null) !== t.ocurrencia)) {
+    if (!t.cambiaServicio) throw new ErrorSif(t.tipo === "Gasto" ? "Este gasto ya se corrigió o se deshizo: su servicio no cambia." : "Solo un gasto se liga a un servicio.");
+    Object.assign(contexto, (await leerVinculo(db, perfilId, datos.servicio))?.fila ?? { servicioId: null, origenOcurrencia: null, fechaOcurrencia: null });
+  } else if (t.servicioId) contexto.necesidadPercibida = t.necesidad;
   const cambia = t.tipo !== "Ajuste" && !t.cobro && datos.categoriaId !== t.categoriaId;
   await db.update(transaccion).set({ ...contexto, ...(cambia && { categoriaId: await leerCategoria(db, perfilId, datos.categoriaId) }) }).where(delPerfil);
+  if (datos.etiquetas) await guardarEtiquetas(db, perfilId, id, datos.etiquetas);
 }

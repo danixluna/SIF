@@ -7,9 +7,10 @@
  * (reparto y cuentas por cobrar), que después de confirmar ya no cambian (P-02).
  * Los montos viajan como texto con hasta 4 decimales: nunca como number de JavaScript (RT-04).
  */
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { cuentaPorCobrar, cuentaPorCobrarAjuste, transaccion, transaccionReparto } from "@/db/generado/schema";
+import { ErrorSif } from "@/lib/errores";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 export type NuevaTransaccion = typeof transaccion.$inferInsert;
@@ -44,23 +45,48 @@ export async function registrarTransaccion(db: Db, datos: NuevaTransaccion, hija
       .values({ ...datos, moneda: datos.moneda ?? "MXN" }) // la moneda real la pone la base (P1-15)
       .returning({ id: transaccion.id });
     const id = fila!.id;
-    if (hijas.reparto?.length || hijas.cuentasPorCobrar?.length) {
-      await tx.execute(sql`SELECT sif.permitir_hijas(${id}::uuid)`);
-      if (hijas.reparto?.length) {
-        await tx.insert(transaccionReparto).values(hijas.reparto.map((r) => ({ ...r, transaccionId: id, perfilId: datos.perfilId })));
-      }
-      if (hijas.cuentasPorCobrar?.length) {
-        await tx.insert(cuentaPorCobrar).values(hijas.cuentasPorCobrar.map((c) => ({ ...c, transaccionId: id, perfilId: datos.perfilId })));
-      }
-    }
-    if (hijas.ajustes?.length) {
-      await tx.insert(cuentaPorCobrarAjuste).values(hijas.ajustes.map((a) => ({ ...a, perfilId: datos.perfilId, transaccionReversionId: id, fecha: datos.fechaReal! })));
-    }
-    if (hijas.meses) {
-      await tx.execute(sql`SELECT sif.registrar_compra_meses(${datos.perfilId}::uuid, ${datos.productoOrigenId}::uuid, ${id}::uuid, NULL,
-        ${datos.montoReal}::numeric, ${hijas.meses}::integer, 0, ${datos.fechaReal}::date)`);
-    }
+    await guardarHijas(tx, id, datos, hijas);
     return id;
+  });
+}
+
+/** Lo que va con la transacción, en la misma transacción de base de datos (P-02). */
+async function guardarHijas(tx: Db, id: string, datos: NuevaTransaccion, hijas: Hijas): Promise<void> {
+  if (hijas.reparto?.length || hijas.cuentasPorCobrar?.length) {
+    await tx.execute(sql`SELECT sif.permitir_hijas(${id}::uuid)`);
+    if (hijas.reparto?.length) {
+      await tx.insert(transaccionReparto).values(hijas.reparto.map((r) => ({ ...r, transaccionId: id, perfilId: datos.perfilId })));
+    }
+    if (hijas.cuentasPorCobrar?.length) {
+      await tx.insert(cuentaPorCobrar).values(hijas.cuentasPorCobrar.map((c) => ({ ...c, transaccionId: id, perfilId: datos.perfilId })));
+    }
+  }
+  if (hijas.ajustes?.length) {
+    await tx.insert(cuentaPorCobrarAjuste).values(hijas.ajustes.map((a) => ({ ...a, perfilId: datos.perfilId, transaccionReversionId: id, fecha: datos.fechaReal! })));
+  }
+  if (hijas.meses) {
+    await tx.execute(sql`SELECT sif.registrar_compra_meses(${datos.perfilId}::uuid, ${datos.productoOrigenId}::uuid, ${id}::uuid, NULL,
+      ${datos.montoReal}::numeric, ${hijas.meses}::integer, 0, ${datos.fechaReal}::date)`);
+  }
+}
+
+/** Lo que puede quedar vacío al reescribir una Planeada. */
+const SIN_LLENAR = {
+  productoOrigenId: null, productoDestinoId: null, categoriaId: null, tarjetaId: null, contraparteId: null, ambito: null, responsableMiembroId: null, montoDestino: null, tipoCambioAplicado: null,
+} satisfies Partial<NuevaTransaccion>;
+
+/**
+ * Reescribe una Planeada con sus filas hijas (EP-10 HU-02 y HU-03). Si queda Confirmada, los saldos cambian en el mismo paso.
+ * Conserva lo que no viene en `datos`: lo esperado al confirmar, y su servicio.
+ */
+export async function guardarPlaneada(db: Db, id: string, datos: NuevaTransaccion, hijas: Hijas = {}): Promise<void> {
+  validarMontos(datos);
+  await db.transaction(async (tx) => {
+    const suya = and(eq(transaccion.perfilId, datos.perfilId), eq(transaccion.id, id));
+    await tx.delete(transaccionReparto).where(and(eq(transaccionReparto.perfilId, datos.perfilId), eq(transaccionReparto.transaccionId, id)));
+    const filas = await tx.update(transaccion).set({ ...SIN_LLENAR, ...datos }).where(and(suya, eq(transaccion.estadoTransaccion, "Planeada"))).returning({ id: transaccion.id });
+    if (filas.length === 0) throw new ErrorSif("Ese movimiento ya no está planeado.");
+    await guardarHijas(tx, id, datos, hijas);
   });
 }
 

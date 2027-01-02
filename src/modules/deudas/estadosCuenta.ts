@@ -38,8 +38,6 @@ export interface EstadoCuenta {
   pagado: string;
   faltaMinimo: string;
   situacion: Situacion;
-  /** Lo que SIF calcula hoy para ese corte; en uno Confirmado puede ya no ser `saldo`. */
-  saldoHoy: string;
 }
 
 /** Del más reciente al más antiguo. */
@@ -50,8 +48,7 @@ export async function estadosDeCuenta(db: Db, perfilId: string, deudaId: string,
            e.pago_no_generar_intereses::text AS "sinIntereses",
            CASE WHEN e.meses_por_vencer > 0 THEN greatest(e.saldo_al_corte - e.meses_por_vencer, 0)::text END AS "sinInteresesEstimado",
            e.mensualidades_periodo::text AS mensualidades, e.meses_por_vencer::text AS "porVencer", e.saldo_banco_al_corte::text AS "saldoBanco", v.pagado::text, v.falta_minimo::text AS "faltaMinimo",
-           sif.situacion_estado_cuenta(e.pago_minimo, e.pago_no_generar_intereses, v.pagado, e.fecha_limite_pago, ${hoy}::date) AS situacion,
-           sif.saldo_corregido_al(e.perfil_id, e.deuda_id, e.fecha_corte)::text AS "saldoHoy"
+           sif.situacion_estado_cuenta(e.pago_minimo, e.pago_no_generar_intereses, v.pagado, e.fecha_limite_pago, ${hoy}::date) AS situacion
       FROM estado_cuenta_tarjeta e
       JOIN vw_estado_cuenta_tarjeta_pago v ON v.perfil_id = e.perfil_id AND v.estado_cuenta_tarjeta_id = e.id
      WHERE e.perfil_id = ${perfilId} AND e.deuda_id = ${deudaId}::uuid

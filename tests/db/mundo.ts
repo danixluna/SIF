@@ -75,7 +75,7 @@ export const FILAS: Record<string, (m: Ids) => Fila> = {
   }),
   compra_meses_mensualidad: (m) => ({ compra_meses_id: m.compraMeses, numero: 2, perfil_id: m.perfil, fecha_corte: "2027-02-28", monto: "33.33" }),
   servicio: (m) => ({
-    id: randomUUID(), perfil_id: m.perfil, proveedor_id: m.contraparte, nombre: "Internet", tipo: "Internet",
+    id: randomUUID(), perfil_id: m.perfil, proveedor_id: m.contraparte, producto_id: m.cuenta, categoria_id: m.catGasto, nombre: `Internet ${randomUUID()}`, tipo: "Internet",
     fecha_pago: "2027-01-15", periodicidad: "Mensual", importe_actual: "549", necesidad: "Importante",
     ambito_predeterminado: "Individual", miembro_predeterminado_id: m.miembro,
   }),

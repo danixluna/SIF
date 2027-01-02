@@ -1,7 +1,7 @@
 -- Imitación mínima de lo que Supabase ya trae en cada proyecto, para correr las migraciones
 -- en un PostgreSQL normal (pruebas locales y CI). NO se aplica en Supabase.
 -- Replica: roles anon/authenticated/service_role, esquema auth, tabla auth.users (solo las columnas que
--- usan las migraciones) y auth.uid().
+-- usan las migraciones), auth.uid() y lo mínimo de Storage.
 
 DO $$
 BEGIN
@@ -36,3 +36,26 @@ $$;
 
 GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+-- Lo mínimo de Supabase Storage que usa 0021: los buckets, los objetos con su RLS y storage.foldername().
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE TABLE IF NOT EXISTS storage.buckets (
+  id                 text PRIMARY KEY,
+  name               text NOT NULL UNIQUE,
+  public             boolean DEFAULT false,
+  file_size_limit    bigint,
+  allowed_mime_types text[]
+);
+CREATE TABLE IF NOT EXISTS storage.objects (
+  id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket_id text REFERENCES storage.buckets (id),
+  name      text,
+  UNIQUE (bucket_id, name)
+);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[]
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
+$$;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO authenticated, service_role;

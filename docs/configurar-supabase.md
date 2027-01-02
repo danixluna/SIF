@@ -49,3 +49,14 @@ Abre `http://localhost:3000`: te manda a `/entrar`. Con tu correo y contraseña 
 ## 6. Publicar
 
 Sigue [Publicar SIF en Vercel](publicar-en-vercel.md).
+
+## 7. Archivos adjuntos
+
+La migración `0021` crea el bucket privado `adjuntos` y su política. Para comprobarlo, abre Storage en Supabase: debe aparecer `adjuntos`, marcado como privado. Solo si no está, o si **Migrar Supabase** mostró el aviso "No hubo permiso para preparar el almacén de adjuntos":
+
+1. En Storage crea un bucket con el nombre `adjuntos`, **sin** marcarlo como público, con límite de 10 MB y estos tipos: `application/pdf, image/jpeg, image/png, image/heic, image/heif, image/webp`.
+2. En las políticas de Storage, agrega a `adjuntos` una política para todas las operaciones (SELECT, INSERT, UPDATE y DELETE), con el rol `authenticated` y esta condición, tanto en USING como en WITH CHECK:
+
+```sql
+bucket_id = 'adjuntos' AND (storage.foldername(name))[1] IN (SELECT p.id::text FROM public.perfil_financiero p WHERE p.usuario_id = (SELECT auth.uid()))
+```

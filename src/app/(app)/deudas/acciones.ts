@@ -37,6 +37,7 @@ const leerDeuda = (datos: FormData): DatosDeuda => ({
   diaCorte: texto(datos, "dia_corte"),
   diaLimite: texto(datos, "dia_limite"),
   limiteCredito: texto(datos, "limite_credito"),
+  cortes: texto(datos, "cortes"),
 });
 
 export async function crear(_: EstadoFormulario, datos: FormData): Promise<EstadoFormulario> {

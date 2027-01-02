@@ -1,6 +1,6 @@
 /**
  * Ambiente de las pruebas de pantalla: una base nueva con las migraciones y una imitación mínima de Supabase Auth
- * (iniciar sesión, consultar al usuario y salir) con las personas de PERSONAS. Así no hace falta un proyecto de Supabase.
+ * (iniciar sesión, consultar al usuario y salir) y de Supabase Storage (subir con permiso, ver y borrar) con las personas de PERSONAS. Así no hace falta un proyecto de Supabase.
  */
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -25,9 +25,35 @@ const cuentas = PERSONAS.map((p) => ({
   token: `${parte({ alg: "HS256", typ: "JWT" })}.${parte({ sub: p.id, role: "authenticated", exp: 4_000_000_000 })}.${parte({ firma: "prueba" })}`,
 }));
 
+/** Los archivos subidos, por su ruta con bucket. */
+const archivos = new Map<string, { tipo: string; datos: Buffer }>();
+
 createServer(async (peticion, respuesta) => {
   const responder = (estado: number, cuerpo: object) => respuesta.writeHead(estado, { "content-type": "application/json" }).end(JSON.stringify(cuerpo));
   const ruta = new URL(peticion.url ?? "/", "http://auth").pathname;
+  // El navegador sube el archivo desde otro origen.
+  respuesta.setHeader("access-control-allow-origin", "*").setHeader("access-control-allow-headers", "*").setHeader("access-control-allow-methods", "*");
+  if (peticion.method === "OPTIONS") return respuesta.writeHead(204).end();
+  if (ruta.startsWith("/storage/v1/object/")) {
+    const trozos: Buffer[] = [];
+    for await (const trozo of peticion) trozos.push(trozo as Buffer);
+    const datos = Buffer.concat(trozos);
+    const [, accion = "", objeto = ""] = /^\/storage\/v1\/object\/(upload\/sign|info|sign)?\/?(.*)$/.exec(ruta) ?? [];
+    const guardado = archivos.get(objeto);
+    if (accion === "upload/sign" && peticion.method === "POST") return responder(200, { url: `/object/upload/sign/${objeto}?token=prueba` });
+    if (accion === "upload/sign") {
+      archivos.set(objeto, { tipo: peticion.headers["content-type"] ?? "", datos });
+      return responder(200, { Key: objeto });
+    }
+    if (peticion.method === "DELETE") {
+      for (const p of (JSON.parse(datos.toString()) as { prefixes: string[] }).prefixes) archivos.delete(`${objeto}/${p}`);
+      return responder(200, []);
+    }
+    if (!guardado) return responder(404, { statusCode: "404", error: "not_found", message: "Object not found" });
+    if (accion === "info") return responder(200, { name: objeto, size: guardado.datos.length, content_type: guardado.tipo });
+    if (peticion.method === "POST") return responder(200, { signedURL: `/object/sign/${objeto}?token=prueba` });
+    return respuesta.writeHead(200, { "content-type": guardado.tipo }).end(guardado.datos);
+  }
   if (ruta === "/auth/v1/token") {
     let cuerpo = "";
     for await (const trozo of peticion) cuerpo += trozo;
