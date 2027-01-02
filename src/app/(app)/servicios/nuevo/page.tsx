@@ -1,4 +1,5 @@
 import { Enlace } from "@/components/enlace";
+import { hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { TIPOS_CONTRAPARTE } from "@/modules/contrapartes/contrapartes";
 import { opciones } from "@/modules/transacciones/catalogos";
@@ -18,7 +19,7 @@ export default async function PaginaServicioNuevo() {
         <h1 className="text-2xl font-semibold">Nuevo servicio</h1>
         <p className="text-muted-foreground">Algo que pagas cada cierto tiempo: internet, luz, renta, una suscripción.</p>
       </div>
-      <FormularioServicio accion={crear} datos={{ productos, categorias, miembros, contrapartes }} tiposContraparte={opciones(TIPOS_CONTRAPARTE)} />
+      <FormularioServicio hoy={hoy()} accion={crear} datos={{ productos, categorias, miembros, contrapartes }} tiposContraparte={opciones(TIPOS_CONTRAPARTE)} />
     </>
   );
 }

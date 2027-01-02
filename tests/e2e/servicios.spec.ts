@@ -45,7 +45,7 @@ test("un servicio, sus pagos planeados y un archivo", async ({ page }) => {
   await campo("A quién se le paga").fill("Telmex");
   await boton("Agregar “Telmex” como nueva").click();
   await campo("Cuánto se paga cada vez (MXN)").fill("549");
-  await campo("Fecha de uno de sus pagos").fill(dia(5));
+  await campo("Fecha del próximo pago").fill(dia(5));
   await campo("Con qué se paga (opcional)").selectOption({ label: "Nómina" });
   await campo("De quién es").selectOption({ label: "Compartido" });
   await campo("Qué tan necesario es").selectOption({ index: 1 });
@@ -204,4 +204,35 @@ test("un servicio, sus pagos planeados y un archivo", async ({ page }) => {
   await enlace("Ya pasó").click();
   await expect(campo("Cuánto salió (USD)")).toHaveValue("");
   await aviso("cerca de $34.23 USD");
+
+  // U-9: un servicio nuevo con la fecha de su último pago, que ya estaba registrado.
+  await page.goto("/movimientos/nuevo");
+  await campo("De dónde salió").selectOption({ label: "Nómina" });
+  await campo("Monto (MXN)").fill("420");
+  await campo("Cuándo").fill(dia(-3));
+  await campo("Categoría").selectOption({ label: "Servicios" });
+  await campo("De quién es el gasto").selectOption({ label: "Sol" });
+  await boton("Registrar gasto").click();
+  await aviso("Se registró el gasto de $420.00 MXN.");
+  await page.goto("/servicios/nuevo");
+  await campo("Nombre").fill("Luz");
+  await campo("Qué es").selectOption({ label: "Luz" });
+  await campo("A quién se le paga").fill("CFE");
+  await campo("Cuánto se paga cada vez (MXN)").fill("420");
+  await campo("Qué pago recuerdas").selectOption({ label: "El último que ya pagué" });
+  await campo("Fecha del último pago").fill(dia(-40));
+  await aviso("No hay gastos cerca de esa fecha para enlazar.");
+  await campo("Fecha del último pago").fill(dia(-2));
+  const existente = campo("¿Ya está en tus movimientos? (opcional)");
+  const opcion = existente.locator("option").filter({ hasText: "$420.00 MXN" });
+  await expect(opcion).toHaveCount(1);
+  await existente.selectOption(await opcion.getAttribute("value"));
+  await campo("De quién es").selectOption({ label: "Sol" });
+  await campo("Qué tan necesario es").selectOption({ index: 1 });
+  await foto(page, "10-servicio-ultimo-pago");
+  await boton("Crear servicio").click();
+  await expect(page.getByRole("heading", { name: "Luz" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Pagos" }).locator("li")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Pagos" })).toContainText("$420.00 MXN");
+  await foto(page, "11-servicio-enlazado");
 });

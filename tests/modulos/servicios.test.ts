@@ -13,7 +13,7 @@ import { opcionesEtiqueta } from "@/modules/etiquetas/etiquetas";
 import { crearCuenta } from "@/modules/productos/cuentas";
 import { guardarTipoCambio } from "@/modules/productos/tipoCambio";
 import { guardarReparto } from "@/modules/reparto/reglas";
-import { actualizarPlaneados, crearServicio, darDeBaja, detalleServicio, editarServicio, listarServicios, reactivarServicio, type DatosServicio, type FiltroServicios } from "@/modules/servicios/servicios";
+import { actualizarPlaneados, crearServicio, darDeBaja, detalleServicio, editarServicio, listarServicios, posiblesPagos, reactivarServicio, type DatosServicio, type FiltroServicios } from "@/modules/servicios/servicios";
 import { opcionesServicio } from "@/modules/servicios/vinculo";
 import { COMPARTIDO } from "@/modules/transacciones/catalogos";
 import { detalleMovimiento, listarMovimientos } from "@/modules/transacciones/consultas";
@@ -43,7 +43,7 @@ async function nuevo() {
   const datosServicio = (c: Partial<DatosServicio> = {}): DatosServicio => ({
     nombre: "Internet", proveedor: { nombre: "Telmex" }, tipo: "Internet", importe: "549", moneda: "MXN", fechaPago: "2027-01-31", periodicidad: "Mensual", productoId: cuenta, categoriaId, deQuien: p.a, necesidad: "Importante", ...c,
   });
-  const servicio = (c: Partial<DatosServicio> = {}) => como((db) => crearServicio(db, p.perfilId, datosServicio(c)));
+  const servicio = (c: Partial<DatosServicio> = {}) => como((db) => crearServicio(db, p.perfilId, datosServicio(c), HOY));
   const datos = (c: Partial<NuevoMovimiento> = {}): NuevoMovimiento => ({ tipo: "Gasto", productoId: cuenta, monto: "549", fecha: HOY, categoriaId, deQuien: p.a, ...c });
   const mover = async (c: Partial<NuevoMovimiento> = {}) => (await como((db) => registrarMovimiento(db, p.perfilId, datos(c), HOY))).id;
   const planear = (c: Partial<NuevoMovimiento> = {}) => mover({ planeado: true, fecha: "2027-02-15", ...c });
@@ -181,7 +181,7 @@ describe("EP-5 · servicios", () => {
     const id = await s.servicio();
     const pagado = await s.mover({ servicio: { servicioId: id, ocurrencia: "2027-01-31" } });
     const planeado = await s.planear({ fecha: "2027-02-28", servicio: { servicioId: id, ocurrencia: "2027-02-28" } });
-    await s.como((db) => editarServicio(db, s.perfilId, id, s.datosServicio({ importe: "599" })));
+    await s.como((db) => editarServicio(db, s.perfilId, id, s.datosServicio({ importe: "599" }), HOY));
     expect(await s.verServicio(id)).toMatchObject({ importe: "599.0000", desactualizados: 1 });
     expect((await s.ver(planeado)).monto).toBe("549.0000");
     expect(await s.como((db) => actualizarPlaneados(db, s.perfilId, id, HOY))).toBe(1);
@@ -246,6 +246,46 @@ describe("EP-5 · servicios", () => {
     expect(await actualizar()).toBe(1);
     expect([(await s.ver(enUsd)).monto, (await s.ver(enMxn)).monto]).toEqual(["31.3700", "549.0000"]);
     expect((await s.verServicio(id)).desactualizados).toBe(0);
+    await s.cuadra();
+  });
+
+  it("CP-108 (U-9): con la fecha del último pago, el que sigue se cuenta desde ahí y se enlaza el gasto que ya existía", async () => {
+    const s = await nuevo();
+    const ultimo = { fechaPago: "2027-01-05", ultimoPago: true };
+    const telmex = { contraparte: { nombre: "Telmex" } };
+    const suyo = await s.mover({ ...telmex, fecha: "2027-01-07", monto: "530", notas: "Recibo" });
+    const igual = await s.mover({ fecha: "2027-01-10" });
+    const cerca = await s.mover({ fecha: "2027-01-05", monto: "80" });
+    const lejos = await s.mover({ fecha: "2027-01-13" });
+    await s.planear();
+    const proveedorId = (await s.ver(suyo)).fila.contraparteId!;
+    const buscar = (x = s) => x.como((db) => posiblesPagos(db, x.perfilId, "2027-01-05", proveedorId, "549"));
+    expect((await buscar()).map((p) => p.id)).toEqual([suyo, igual, cerca]);
+    expect(await buscar(await nuevo())).toEqual([]);
+
+    const antes = await s.enCuenta();
+    const id = await s.servicio({ ...ultimo, pagoId: suyo });
+    expect(await s.enCuenta()).toBe(antes);
+    expect(await s.verServicio(id)).toMatchObject({ proxima: "2027-02-05", conPagos: true, pagos: [{ id: suyo, monto: "530.0000", fecha: "2027-01-07", ocurrencia: "2027-01-05" }] });
+    expect(await s.ver(suyo)).toMatchObject({ monto: "530.0000", notas: "Recibo", fila: { necesidadPercibida: "Importante" } });
+    expect((await buscar()).map((p) => p.id)).toEqual([igual, cerca]);
+
+    // Sin enlazar tampoco se propone otra vez el que ya se pagó, aunque después venga más de uno.
+    const sin = await s.servicio({ ...ultimo, nombre: "Luz" });
+    expect(await s.verServicio(sin)).toMatchObject({ proxima: "2027-02-05", conPagos: false, pagos: [] });
+    expect((await s.proximos(sin, "2027-03-20")).slice(0, 2)).toEqual(["2027-02-05", "2027-03-05"]);
+    expect((await s.proximos(await s.servicio({ nombre: "Renta", fechaPago: "2026-12-31", ultimoPago: true }))).slice(0, 2)).toEqual(["2027-01-31", "2027-02-28"]);
+    // Al editar se puede enlazar después; sin decir cuál es, la fecha sigue siendo la de uno ya pagado.
+    const editar = (c: Partial<DatosServicio>) => s.como((db) => editarServicio(db, s.perfilId, sin, s.datosServicio({ nombre: "Luz", fechaPago: "2027-01-05", ...c }), HOY));
+    await editar({ importe: "600" });
+    expect((await s.proximos(sin))[0]).toBe("2027-02-05");
+    await editar({ ...ultimo, pagoId: lejos });
+    expect((await s.verServicio(sin)).pagos).toMatchObject([{ id: lejos }]);
+
+    for (const pagoId of [suyo, "no"]) expect(await falla(s.servicio({ ...ultimo, nombre: "Agua", pagoId }))).toMatch(/ya no se puede enlazar/);
+    expect(await falla(s.servicio({ nombre: "Agua", fechaPago: "2027-01-21", ultimoPago: true }))).not.toBeNull();
+    const otro = await nuevo();
+    expect(await falla(otro.servicio({ ...ultimo, pagoId: cerca }))).toMatch(/ya no se puede enlazar/);
     await s.cuadra();
   });
 

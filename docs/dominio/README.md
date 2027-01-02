@@ -4,7 +4,7 @@ Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditor
 
 ## Versiones vigentes (2-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.11. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-7 (puntos 69 a 75). La U-8 (punto 76) va en las versiones siguientes.
+Tabla 1.1 del Plan de Desarrollo v0.11. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-7 (puntos 69 a 75). La U-8 y la U-9 (puntos 76 y 77) van en las versiones siguientes.
 
 | Documento | Versión vigente |
 |---|---|
@@ -128,6 +128,7 @@ Luna pidió los signos de la lista y que el estado de cuenta se recalcule al cam
 74. **Próximo pago de un servicio (U-6):** el que sigue al último anotado. Si la primera fecha es vieja, no se proponen los pagos de antes de hoy. Un gasto del servicio puede ser un cargo extra, que no cuenta como uno de sus pagos.
 75. **Etiquetas y archivos (U-7):** hasta 10 de cada uno por movimiento. Al corregirlo pasan al movimiento correcto.
 76. **Moneda de un servicio (U-8; pedido de Luna, cambia U-5; 0022):** es la que cobra el proveedor, sin importar con qué se pague. Si la cuenta es de otra moneda, en cada pago se captura lo que salió y la pantalla dice el tipo de cambio que resulta, que no se guarda. Un pago planeado de esa cuenta es un estimado con el último tipo de cambio capturado, y al confirmarlo se pide lo que salió. Los servicios que ya existían conservan su cifra en la moneda de su cuenta: se corrigen al editarlos.
+77. **Último pago de un servicio (U-9; pedido de Luna; 0023):** al crearlo se puede dar la fecha del último pago en vez de la del próximo; el siguiente se cuenta desde ahí, sin proponer otra vez el que ya se hizo. SIF busca gastos sin servicio a una semana o menos de esa fecha y ofrece enlazar uno; es opcional y no crea ni cambia montos ni saldos. El gasto enlazado hereda la necesidad del servicio. También se puede al editar un servicio que aún no tiene pagos.
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 
