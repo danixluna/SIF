@@ -7,7 +7,7 @@ SIF (Sistema de Información Financiera Personal) es una app de finanzas persona
 - **Diseño funcional:** en Dropbox, `/SIF/Docs`. Versiones vigentes y lo que el esquema resolvió por su cuenta: `docs/dominio/README.md`. Las reglas tienen claves (D2, X-02, I-1, CP-86…); cítalas en comentarios y PR.
 - **Documentos:** nunca se borran ni se sobrescriben. Una versión nueva es un archivo nuevo. Revisa la numeración antes de crear una.
 - **Decisiones técnicas:** `docs/adr/`.
-- **Esquema:** `db/migrations/*.sql` (escrito a mano, fiel a `ModeloRelacional_v0.14.md`). `src/db/generado/schema.ts` se genera; no se edita.
+- **Esquema:** `db/migrations/*.sql` (escrito a mano, fiel a `ModeloRelacional_v0.15.md`). `src/db/generado/schema.ts` se genera; no se edita.
 
 ## Comandos
 
@@ -27,12 +27,12 @@ npm run typecheck && npm run build
 - **Fechas:** técnicas en UTC (`timestamptz`); de negocio `date` en hora de America/Mexico_City.
 - **Aislamiento por perfil (X-02):** toda tabla nueva con datos del usuario lleva `perfil_id`, `UNIQUE (perfil_id, id)`, FK compuestas `(perfil_id, x_id) → x (perfil_id, id)`, política RLS y el trigger `trg_bitacora`. CP-80 (`tests/db/cp80-aislamiento.test.ts` y `cp80-filas.test.ts`) falla si falta algo: la tabla nueva necesita su fila en `tests/db/mundo.ts` y cada FK su caso en `cp80-filas.test.ts`; no amplíes sus listas cerradas sin una decisión del dueño del producto.
 - **Saldos (D2):** los mueve la base al confirmar (`trg_transaccion_aplicar` → `sif.aplicar_transaccion`, con la regla de `sif.deltas_transaccion`); un trigger rechaza cualquier otra escritura. Desde TypeScript se usa `src/modules/transacciones/confirmarTransaccion.ts`. Un producto nace con saldo 0 y el inicial es un Ajuste. Una transacción Confirmada no cambia: se revierte y se corrige (P-02, I-1, I-2) con `src/modules/transacciones/correcciones.ts`. Ver `docs/adr/0008-confirmar-transaccion.md`.
-- **Deudas (0017):** un Ajuste con la deuda como destino sube lo que se debe y como origen lo baja (RT-02); una compra sale de ella y un pago llega a ella. Los estados de cuenta, el mínimo, los avisos y el pago sugerido los calcula la base (`sif.generar_estados_cuenta`, `sif.pago_sugerido`…); desde TypeScript, `src/modules/deudas/`. Un estado de cuenta Confirmado no se recalcula.
+- **Deudas (0017):** un Ajuste con la deuda como destino sube lo que se debe y como origen lo baja (RT-02); una compra sale de ella y un pago llega a ella. Los estados de cuenta, el mínimo, los avisos y el pago sugerido los calcula la base (`sif.generar_estados_cuenta`, `sif.pago_sugerido`…); desde TypeScript, `src/modules/deudas/`. Un estado de cuenta Confirmado no se recalcula. A una deuda solo llega un Ingreso de Cashback, Reembolsos o Contracargos (0018); la pantalla ofrece lo que la base acepta con `aceptaCategoria`.
 - **Reparto (0016):** uno predeterminado por perfil, sin fechas (`regla_reparto.predeterminada`); cada Compartido confirmado guarda el suyo en `transaccion_reparto`. Nunca se calcula una parte con el predeterminado para algo ya registrado.
 - **Migraciones:** una aplicada no se edita; el cambio va en una migración nueva. Después: `db:migrate`, `db:pull`, pruebas.
 - **Regresión:** cualquier cambio del esquema de `transaccion` corre CP-80, CP-83, CP-85, CP-86 y CP-87.
 - **Montos en pantalla:** se leen con `leerMonto` y se muestran con `formatearMonto` (`src/lib/dinero.ts`) o `<Monto>`; saldos y partes salen de `vw_producto_saldo` y `vw_producto_parte`; de quién es cada movimiento, de `vw_transaccion_parte_miembro`.
-- **Errores:** los triggers rechazan con un SQLSTATE propio (`SIFC2`, `SIFR3`…) y en `DETAIL` el Id enlazado. Lista en el encabezado de `db/migrations/0006_transaccion_triggers.sql` (más `SIFA*` de saldos en `0009`); en `0011`, `SIFU*`, `SIFM*` y `SIFK3`; en `0013`, `SIFP7` a `SIFPA`, `SIFT6`, `SIFT7` y `SIFN1`; en `0014`, `SIFT8` y `SIFX4` a `SIFX8`; en `0015`, `SIFR4` y `SIFR5` (`0017` no agrega ninguno); los mensajes para la persona, en el `errores.ts` de cada módulo. Un rechazo de la aplicación es un `ErrorSif` (`src/lib/errores.ts`).
+- **Errores:** los triggers rechazan con un SQLSTATE propio (`SIFC2`, `SIFR3`…) y en `DETAIL` el Id enlazado. Lista en el encabezado de `db/migrations/0006_transaccion_triggers.sql` (más `SIFA*` de saldos en `0009`); en `0011`, `SIFU*`, `SIFM*` y `SIFK3`; en `0013`, `SIFP7` a `SIFPA`, `SIFT6`, `SIFT7` y `SIFN1`; en `0014`, `SIFT8` y `SIFX4` a `SIFX8`; en `0015`, `SIFR4` y `SIFR5` (`0017` y `0018` no agregan ninguno); los mensajes para la persona, en el `errores.ts` de cada módulo. Un rechazo de la aplicación es un `ErrorSif` (`src/lib/errores.ts`).
 - **Sesión (ADR 0009):** todo lo que el servidor hace a nombre de una persona con Drizzle va dentro de `comoUsuario(db, usuarioId, …)` (`src/db/sesion.ts`), con el `usuarioId` de `supabase.auth.getUser()`. Sin eso la conexión ignora la RLS.
 - **Pantallas:** las páginas y acciones usan `conPerfil` o `conUsuario` (`src/lib/sesion.ts`), que ya pasan por `comoUsuario`. Los formularios usan `<Formulario>` con una acción que devuelve `intentar(…)`. Para elegir o crear una contraparte, `<SelectorContraparte>` con `leerContraparte` y `resolverContraparte`. Componentes de shadcn/ui en `src/components/ui`.
 - **Secretos:** nunca en el repositorio (es público). `SUPABASE_SERVICE_ROLE_KEY` y `DATABASE_URL` solo en el servidor.
@@ -46,6 +46,6 @@ docs/adr/        decisiones técnicas    docs/dominio/   versiones vigentes y pu
 scripts/         migrar, sembrar, ajustar el esquema de Drizzle
 src/app/         Next.js (App Router)   src/db/   cliente, sesión y esquema generado de Drizzle
 src/lib/         Supabase (servidor y proxy), rutas        src/proxy.ts   sesión en cada petición
-src/modules/     un módulo por épica (Plan v0.8, 3.2); hoy usuario/, perfil-miembros/, reparto/, transacciones/, contrapartes/, productos/ y tarjetas/
+src/modules/     un módulo por épica (Plan v0.9, 3.2); hoy usuario/, perfil-miembros/, reparto/, transacciones/, contrapartes/, productos/ y tarjetas/
 tests/db/        reglas del esquema contra PostgreSQL real    tests/modulos/   módulos con Drizzle    tests/e2e/   pantallas
 ```

@@ -56,6 +56,7 @@ export async function opcionesCategoria(db: Db, perfilId: string) {
     [c, ...c.hijas].map((h) => ({
       id: h.id,
       nombre: h.id === c.id ? h.nombre : `${c.nombre} › ${h.nombre}`,
+      /** La de su categoría base; una subcategoría lleva la de su padre. */
       clave: c.claveBase,
       activa: h.estado === "Activo",
       aplica: [h.aplicaGasto && "Gasto", h.aplicaIngreso && "Ingreso", h.aplicaTransferencia && "Transferencia"].filter(Boolean) as Tipo[],
@@ -217,7 +218,9 @@ export async function cobrosVigentes(db: Db, perfilId: string, gastoId: string) 
 /** HU-09: quién pagó, de quién es, qué se debe, qué saldos cambió y su historia. */
 export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
   if (!esUuid(id)) return null;
-  const [base] = (await db.execute(sql`SELECT ${COLUMNAS}, NULL AS parte FROM transaccion t ${UNIONES} WHERE t.perfil_id = ${perfilId} AND t.id = ${id}::uuid`)) as unknown as MovimientoListado[];
+  const [base] = (await db.execute(sql`
+    SELECT ${COLUMNAS}, NULL AS parte, COALESCE(o.tipo_producto, d.tipo_producto) AS "tipoProducto"
+      FROM transaccion t ${UNIONES} WHERE t.perfil_id = ${perfilId} AND t.id = ${id}::uuid`)) as unknown as (MovimientoListado & { /** El que pagó o recibió. */ tipoProducto: OpcionProducto["tipo"] })[];
   if (!base) return null;
   const [t] = await db.select().from(transaccion).where(and(eq(transaccion.perfilId, perfilId), eq(transaccion.id, id)));
   const consulta = async <T>(q: SQL) => [...((await db.execute(q)) as unknown as T[])];

@@ -29,11 +29,11 @@ describe("Usuario desde Supabase Auth (RT-01)", () => {
 });
 
 describe("Categorías (D5, P0-01, P1-14)", () => {
-  it("al crear el perfil se copian las 20 categorías base con su aplicabilidad", async () => {
+  it("al crear el perfil se copian las 21 categorías base con su aplicabilidad", async () => {
     const filas = await sql<{ nombre: string; i: boolean; g: boolean; t: boolean }[]>`
       SELECT nombre, aplica_ingreso AS i, aplica_gasto AS g, aplica_transferencia AS t
         FROM categoria WHERE perfil_id = ${p.perfilId} AND es_base`;
-    expect(filas).toHaveLength(20);
+    expect(filas).toHaveLength(21);
     const de = (n: string) => filas.find((f) => f.nombre === n)!;
     expect(de("Ahorro")).toMatchObject({ i: false, g: true, t: true });
     expect(de("Liquidación entre miembros")).toMatchObject({ i: false, g: false, t: true });

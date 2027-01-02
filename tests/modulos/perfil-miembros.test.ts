@@ -72,7 +72,7 @@ describe("EP-1 HU-01 a HU-04 · usuario y perfil", () => {
     const miembros = await s.como((db) => listarMiembros(db, s.perfilId));
     expect(miembros.map((m) => [m.nombre, m.rol])).toEqual([["A", "Principal"], ["B", "Pareja"]]);
     expect(await s.reparto()).toEqual({ A: "50.00", B: "50.00" });
-    expect(await s.como((db) => arbolCategorias(db, s.perfilId))).toHaveLength(19);
+    expect(await s.como((db) => arbolCategorias(db, s.perfilId))).toHaveLength(20);
   });
 
   it("CP-78: con tres miembros, el Principal recibe el residuo", async () => {
@@ -209,7 +209,7 @@ describe("EP-1 HU-08 a HU-10 · categorías", () => {
     await s.como((db) => desactivarCategoria(db, s.perfilId, transporte.id));
     const inactiva = (await arbol()).find((c) => c.nombre === "Transporte")!;
     expect([inactiva.estado, inactiva.hijas[0]!.estado]).toEqual(["Inactivo", "Inactivo"]);
-    expect((await arbol()).filter((c) => c.estado === "Activo")).toHaveLength(18);
+    expect((await arbol()).filter((c) => c.estado === "Activo")).toHaveLength(19);
     expect(await falla(s.como((db) => reactivarCategoria(db, s.perfilId, gasolina.id)))).toBe("Primero reactiva la categoría Transporte.");
     await s.como((db) => reactivarCategoria(db, s.perfilId, transporte.id));
     await s.como((db) => reactivarCategoria(db, s.perfilId, gasolina.id));

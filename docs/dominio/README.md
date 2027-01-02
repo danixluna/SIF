@@ -2,26 +2,26 @@
 
 Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditorías y sus validaciones, en `/SIF/Docs/auditoria`. **No se copian a este repositorio**, que es público. Nunca se borran ni se sobrescriben: cada cambio es una versión nueva en un archivo nuevo.
 
-## Versiones vigentes (19-dic-2026)
+## Versiones vigentes (1-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.8.
+Tabla 1.1 del Plan de Desarrollo v0.9. Recogen las decisiones L-1 a L-4 (puntos 40 a 43).
 
 | Documento | Versión vigente |
 |---|---|
-| Modelo de dominio | `Domain_v0.22.md` |
-| Modelo relacional | `ModeloRelacional_v0.14.md` |
-| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.11.md` (112 HU, 12 épicas) |
-| Épicas | `SIF_Epicas_MVP_v0.8.md` |
-| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.8.md` (CP-01 a CP-87, PM-01 a PM-08) |
-| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.7.md` |
-| Plan de desarrollo | `Plan_Desarrollo_v0.8.md` |
+| Modelo de dominio | `Domain_v0.23.md` |
+| Modelo relacional | `ModeloRelacional_v0.15.md` |
+| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.12.md` (112 HU, 12 épicas) |
+| Épicas | `SIF_Epicas_MVP_v0.9.md` |
+| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.9.md` (CP-01 a CP-89, PM-01 a PM-08) |
+| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.8.md` |
+| Plan de desarrollo | `Plan_Desarrollo_v0.9.md` |
 | Auditoría integral pre-desarrollo | `auditoria/Auditoria_SIF_Integral_2026-12-19.md` |
 
 Antes de trabajar, revisa en Dropbox si hay una versión más nueva que las de esta tabla.
 
-## Cómo se tradujo el Modelo v0.14 a SQL
+## Cómo se tradujo el Modelo v0.15 a SQL
 
-`db/migrations` sigue `ModeloRelacional_v0.14.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
+`db/migrations` sigue `ModeloRelacional_v0.15.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
 
 ### Puntos por confirmar con el dueño del producto
 
@@ -31,7 +31,7 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 2. **Catálogos sin valores en el Domain:** `MetodoPago` (Servicio y Nómina), `Liquidez` y `NivelRiesgo` (Inversión) y `Prioridad` de Concepto Presupuestal quedan como texto libre hasta definir sus valores.
 3. **Estado de una deuda:** `Producto.Estado` usa `Activo` para "Activa" y `Liquidada`; una deuda no puede quedar `Inactivo` (P-09).
 4. **Tipo de deuda:** se guarda la hoja (`TarjetaCredito`, `Familiar`, `MSI`…); el grupo (Crédito, Préstamo personal…) se obtiene con `sif.grupo_tipo_deuda`.
-5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas tres.
+5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Cashback, Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas categorías.
 6. **Servicio Compartido:** el modelo pide miembro predeterminado si el ámbito es Individual; el esquema además lo deja vacío si es Compartido.
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
 8. **Una transferencia solo se revierte con la transferencia invertida** (0015, `SIFR4`), también entre cuentas de la misma moneda. Un Ajuste toca una sola cuenta: el tope de I-1 la daría por revertida y la otra cuenta quedaría mal. En general, una reversión usa los productos de la original en sentido contrario.
@@ -68,14 +68,10 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 37. **Ajuste posterior al movimiento que se corrige:** quizá ya compensaba el error. Se avisa y no se toca.
 38. **Gasto con una devolución parcial que se corrige:** se revierte lo que queda y el movimiento correcto parte de ese neto.
 39. **Reparto de una devolución (A-2):** lo que baja a cada quien suma siempre el monto devuelto y nadie queda en negativo (0015, `SIFR5`).
-40. **Reparto predeterminado sin fechas (decisión de Luna, 1-ene-2027; 0016):** cada perfil tiene uno solo y aplica a cualquier fecha. Cada movimiento compartido guarda su reparto al registrarse, así que cambiar el predeterminado solo cuenta para lo que se registre después. Lo ya registrado guardó la regla que tenía. Las reglas anteriores se conservan en la base, sin uso.
-41. **Reparto propio de un movimiento (EP-12 HU-02, adelantada del Sprint 6):** por porcentaje o por monto, entre los miembros activos. Al corregir un movimiento se parte del reparto que tenía.
-42. **Contraparte solo con el nombre (decisión de Luna, 1-ene-2027; cambia EP-2 HU-06):** agregarla con su tipo es opcional. Si solo se escribe el nombre, se crea como "Otro"; si ya existe, se usa esa, y si estaba inactiva, se reactiva.
-43. **Tipo de contraparte "Negocio o comercio" (decisión de Luna, 1-ene-2027; 0016):** para tiendas y puestos informales.
-
-### Documentos de Dropbox por actualizar (puntos 40 a 43)
-
-Aún dicen lo anterior; cada uno necesita una versión nueva: `Domain_v0.22` (Regla de Reparto, Reparto de Transacción, tipos de Contraparte), `ModeloRelacional_v0.14` (`ReglaReparto`, tipo de Contraparte, `vw_TransaccionParteMiembro`), `SIF_Historias_Usuario_MVP_v0.11` (EP-1 HU-04, HU-05 y HU-07, EP-2 HU-01 y HU-06, EP-10 HU-11, EP-12 HU-01 y HU-02), `SIF_Escenarios_Prueba_v0.8` (CP-10, CP-66 y CP-67) y `Plan_Desarrollo_v0.8` (EP-12 HU-02 ya no va en el Sprint 6).
+40. **Reparto predeterminado sin fechas (L-1; decisión de Luna, 1-ene-2027; 0016):** cada perfil tiene uno solo y aplica a cualquier fecha. Cada movimiento compartido guarda su reparto al registrarse, así que cambiar el predeterminado solo cuenta para lo que se registre después. Lo ya registrado guardó la regla que tenía. Las reglas anteriores se conservan en la base, sin uso.
+41. **Reparto propio de un movimiento (L-2; EP-12 HU-02, adelantada del Sprint 6):** por porcentaje o por monto, entre los miembros activos. Al corregir un movimiento se parte del reparto que tenía.
+42. **Contraparte solo con el nombre (L-3; decisión de Luna, 1-ene-2027; cambia EP-2 HU-06):** agregarla con su tipo es opcional. Si solo se escribe el nombre, se crea como "Otro"; si ya existe, se usa esa, y si estaba inactiva, se reactiva.
+43. **Tipo de contraparte "Negocio o comercio" (L-4; decisión de Luna, 1-ene-2027; 0016):** para tiendas y puestos informales.
 
 ### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
 
@@ -98,6 +94,14 @@ También por confirmar. Donde los documentos no dicen cómo, se eligió esto:
 53. **Capital de una inversión al deshacer una venta (P1-13):** regresa exactamente lo que la venta quitó, que se guarda en `transaccion.capital_retirado`. El capital capturado en "ya la tenía" no se edita después.
 54. **Valuar una inversión (EP-3 HU-09):** no se acepta una fecha anterior a la última valuación. Si vale lo mismo, solo avanza la fecha.
 55. **Liquidez y riesgo de una inversión (punto 2):** se proponen Inmediata, En unos días, Hasta que venza y Difícil de vender; y Bajo, Medio y Alto. Son opcionales.
+
+### Cashback en una tarjeta de crédito (pedido de Luna, 1-ene-2027; 0018)
+
+56. **Categoría base "Cashback"**, con clave `cashback`: aplica a Ingreso y puede llegar a una cuenta o a una deuda. En una deuda baja lo que se debe, cuenta como ingreso de la persona elegida y, como todo Ingreso, no cuenta como pago del estado de cuenta (HU-11). A los perfiles que ya tenían una con ese nombre se les conserva.
+57. **Rendimientos sigue sin llegar a una deuda:** el rendimiento de una cuenta que no se quiere registrar en SIF se captura como Cashback en la tarjeta, con una nota.
+58. **Solo se ofrecen las categorías que el producto acepta**, al registrar, corregir o reclasificar un movimiento.
+
+**Documentos de Dropbox por actualizar** (punto 56); cada uno necesita una versión nueva: `Domain_v0.23` (lista base de categorías, su aplicabilidad y movimientos frecuentes), `ModeloRelacional_v0.15` (categorías de un Ingreso hacia una deuda) y `SIF_Historias_Usuario_MVP_v0.12` (RT-02).
 
 ### Qué quedó para después de EP-2, EP-3 y EP-4
 
