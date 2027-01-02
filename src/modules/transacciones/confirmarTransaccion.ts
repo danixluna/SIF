@@ -9,7 +9,7 @@
  */
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { cuentaPorCobrar, transaccion, transaccionReparto } from "@/db/generado/schema";
+import { cuentaPorCobrar, cuentaPorCobrarAjuste, transaccion, transaccionReparto } from "@/db/generado/schema";
 
 type Db = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 export type NuevaTransaccion = typeof transaccion.$inferInsert;
@@ -17,6 +17,8 @@ export type NuevaTransaccion = typeof transaccion.$inferInsert;
 export interface Hijas {
   reparto?: Omit<typeof transaccionReparto.$inferInsert, "transaccionId" | "perfilId">[];
   cuentasPorCobrar?: Omit<typeof cuentaPorCobrar.$inferInsert, "transaccionId" | "perfilId">[];
+  /** De una reversión: lo que baja lo que debe cada tercero (A-2). */
+  ajustes?: { cuentaPorCobrarId: string; monto: string }[];
 }
 
 const MONTO = /^\d{1,15}(\.\d{1,4})?$/;
@@ -48,6 +50,9 @@ export async function registrarTransaccion(db: Db, datos: NuevaTransaccion, hija
       if (hijas.cuentasPorCobrar?.length) {
         await tx.insert(cuentaPorCobrar).values(hijas.cuentasPorCobrar.map((c) => ({ ...c, transaccionId: id, perfilId: datos.perfilId })));
       }
+    }
+    if (hijas.ajustes?.length) {
+      await tx.insert(cuentaPorCobrarAjuste).values(hijas.ajustes.map((a) => ({ ...a, perfilId: datos.perfilId, transaccionReversionId: id, fecha: datos.fechaReal! })));
     }
     return id;
   });

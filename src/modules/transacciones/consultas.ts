@@ -1,5 +1,5 @@
 /** Consultas de movimientos: lo que ofrece el formulario, el listado (EP-10 HU-08) y el detalle (HU-09). */
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { cuentaPorCobrar, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import type { Moneda } from "@/lib/dinero";
@@ -17,6 +17,10 @@ type Ambito = keyof typeof AMBITOS;
 
 /** Un apartado lleva el nombre de su cuenta: "BBVA › Viaje". Espera vw_producto_saldo con ese alias. */
 const nombreProducto = (s: SQL) => sql`(SELECT COALESCE(cp.nombre || ' › ', '') || ${s}.nombre FROM (SELECT 1) uno LEFT JOIN cuenta cp ON cp.perfil_id = ${s}.perfil_id AND cp.id = ${s}.cuenta_padre_id)`;
+
+/** Lo ya revertido de `t`, en la moneda de su monto (I-1). */
+const REVERTIDO = sql`COALESCE((SELECT sum(sif.importe_revertido(z.moneda, z.monto_real, z.monto_destino, t.moneda, 'real')) FROM transaccion z
+  WHERE z.perfil_id = t.perfil_id AND z.transaccion_revertida_id = t.id AND z.estado_transaccion = 'Confirmada'), 0)`;
 
 export interface OpcionProducto {
   id: string;
@@ -36,6 +40,7 @@ export async function opcionesProducto(db: Db, perfilId: string): Promise<Opcion
            (SELECT json_agg(t.miembro_id) FROM producto_titular t WHERE t.perfil_id = s.perfil_id AND t.producto_id = COALESCE(s.cuenta_padre_id, s.producto_id)) AS titulares,
            (SELECT max(t.fecha_real)::text FROM transaccion t
              WHERE t.perfil_id = s.perfil_id AND t.tipo = 'Ajuste' AND t.transaccion_revertida_id IS NULL
+               AND t.monto_real > ${REVERTIDO}
                AND s.producto_id IN (t.producto_origen_id, t.producto_destino_id)) AS "ultimoAjuste"
       FROM vw_producto_saldo s
      WHERE s.perfil_id = ${perfilId}
@@ -110,6 +115,9 @@ export interface MovimientoListado {
   porCobrar: string | null;
   esCobro: boolean;
   esReversion: boolean;
+  /** Si se deshizo, y si otro movimiento lo reemplaza (HU-10 y HU-12). */
+  deshecho: "todo" | "parte" | null;
+  corregidoPor: string | null;
   /** Con un miembro elegido, su parte; null en transferencias y ajustes. */
   parte: string | null;
 }
@@ -121,8 +129,11 @@ const COLUMNAS = sql`
   CASE WHEN o.producto_id IS NOT NULL THEN ${nombreProducto(sql`o`)} END AS origen,
   CASE WHEN d.producto_id IS NOT NULL THEN ${nombreProducto(sql`d`)} END AS destino,
   t.ambito, r.nombre AS responsable, t.notas,
-  (SELECT sum(x.monto)::text FROM cuenta_por_cobrar x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id) AS "porCobrar",
-  t.cuenta_por_cobrar_id IS NOT NULL AS "esCobro", t.transaccion_revertida_id IS NOT NULL AS "esReversion"`;
+  (SELECT NULLIF(sum(x.monto - COALESCE((SELECT sum(j.monto) FROM cuenta_por_cobrar_ajuste j WHERE j.perfil_id = x.perfil_id AND j.cuenta_por_cobrar_id = x.id), 0)), 0)::text
+     FROM cuenta_por_cobrar x WHERE x.perfil_id = t.perfil_id AND x.transaccion_id = t.id) AS "porCobrar",
+  t.cuenta_por_cobrar_id IS NOT NULL AND t.transaccion_revertida_id IS NULL AS "esCobro", t.transaccion_revertida_id IS NOT NULL AS "esReversion",
+  (SELECT CASE WHEN q.v = 0 THEN NULL WHEN q.v = t.monto_real THEN 'todo' ELSE 'parte' END FROM (SELECT ${REVERTIDO} AS v) q) AS deshecho,
+  (SELECT n.id::text FROM transaccion n WHERE n.perfil_id = t.perfil_id AND n.transaccion_corregida_id = t.id AND n.estado_transaccion <> 'Anulada') AS "corregidoPor"`;
 const UNIONES = sql`
   LEFT JOIN categoria k         ON k.perfil_id = t.perfil_id AND k.id = t.categoria_id
   LEFT JOIN categoria kp        ON kp.perfil_id = k.perfil_id AND kp.id = k.categoria_padre_id
@@ -188,6 +199,18 @@ export interface CambioBitacora {
   quien: string | null;
 }
 
+/** Los cobros de lo que deben de un gasto, por lo que queda de cada uno; los que se deshicieron por completo no aparecen. */
+export async function cobrosVigentes(db: Db, perfilId: string, gastoId: string) {
+  const filas = await db.execute(sql`
+    SELECT y.* FROM (
+      SELECT t.id::text, t.cuenta_por_cobrar_id::text AS "porCobrarId", t.producto_destino_id::text AS "productoId", t.moneda, t.fecha_real::text AS fecha, t.notas,
+             t.fecha_registro, (t.monto_real - ${REVERTIDO})::text AS monto
+        FROM transaccion t JOIN cuenta_por_cobrar x ON x.perfil_id = t.perfil_id AND x.id = t.cuenta_por_cobrar_id
+       WHERE t.perfil_id = ${perfilId} AND x.transaccion_id = ${gastoId}::uuid AND t.estado_transaccion = 'Confirmada' AND t.transaccion_revertida_id IS NULL) y
+     WHERE y.monto::numeric > 0 ORDER BY y.fecha, y.fecha_registro, y.id`);
+  return [...(filas as unknown as { id: string; porCobrarId: string; productoId: string; moneda: Moneda; fecha: string; notas: string | null; monto: string }[])];
+}
+
 /** HU-09: quién pagó, de quién es, qué se debe, qué saldos cambió y su historia. */
 export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
   if (!esUuid(id)) return null;
@@ -214,19 +237,30 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
       SELECT m.nombre, v.parte::text FROM vw_transaccion_parte_miembro v
         JOIN miembro m ON m.perfil_id = v.perfil_id AND m.id = v.miembro_id
        WHERE v.perfil_id = ${perfilId} AND v.transaccion_id = ${id}::uuid ORDER BY m.rol, m.nombre`),
-    deben: await consulta<{ id: string; quien: string; monto: string; estado: (typeof cuentaPorCobrar.$inferSelect)["estado"]; pendiente: string; condonado: string | null; notas: string | null; compromiso: string | null }>(sql`
-      SELECT x.id::text, k.nombre AS quien, x.monto::text, x.estado, v.saldo_por_cobrar::text AS pendiente, x.monto_condonado::text AS condonado,
+    deben: await consulta<{ id: string; quien: string; monto: string; estado: (typeof cuentaPorCobrar.$inferSelect)["estado"]; pendiente: string; condonado: string | null; notas: string | null; compromiso: string | null; reducido: string; contraparteId: string }>(sql`
+      SELECT x.id::text, k.nombre AS quien, k.id::text AS "contraparteId", x.monto::text, x.estado,
+             COALESCE((SELECT sum(j.monto) FROM cuenta_por_cobrar_ajuste j WHERE j.perfil_id = x.perfil_id AND j.cuenta_por_cobrar_id = x.id), 0)::text AS reducido, v.saldo_por_cobrar::text AS pendiente, x.monto_condonado::text AS condonado,
              x.notas, x.fecha_compromiso::text AS compromiso
         FROM cuenta_por_cobrar x
         JOIN contraparte k ON k.perfil_id = x.perfil_id AND k.id = x.contraparte_id
         JOIN vw_saldo_por_cobrar v ON v.perfil_id = x.perfil_id AND v.cuenta_por_cobrar_id = x.id
        WHERE x.perfil_id = ${perfilId} AND x.transaccion_id = ${id}::uuid ORDER BY k.nombre, x.id`),
     /** Los cobros de lo que se debe de este gasto. */
-    cobros: await db
-      .select({ id: transaccion.id, fecha: transaccion.fechaReal, monto: transaccion.montoReal })
-      .from(transaccion)
-      .where(and(eq(transaccion.perfilId, perfilId), sql`${transaccion.cuentaPorCobrarId} IN (SELECT x.id FROM cuenta_por_cobrar x WHERE x.perfil_id = ${perfilId} AND x.transaccion_id = ${id}::uuid)`))
-      .orderBy(asc(transaccion.fechaReal), asc(transaccion.fechaRegistro)),
+    cobros: await cobrosVigentes(db, perfilId, id),
+    /** La original, lo que la deshizo y el movimiento correcto, en orden (HU-12). Solo este, si nunca se corrigió. */
+    cadena: await consulta<MovimientoListado & { notas: string | null }>(sql`
+      WITH RECURSIVE arriba AS (
+        SELECT b.id, b.transaccion_corregida_id, 0 AS n FROM transaccion b
+         WHERE b.perfil_id = ${perfilId} AND b.id = ${t!.transaccionRevertidaId ?? id}::uuid
+        UNION ALL
+        SELECT b.id, b.transaccion_corregida_id, a.n + 1 FROM transaccion b JOIN arriba a ON b.id = a.transaccion_corregida_id WHERE b.perfil_id = ${perfilId}),
+      abajo AS (
+        SELECT x.id, 0 AS n FROM (SELECT id FROM arriba ORDER BY n DESC LIMIT 1) x
+        UNION ALL
+        SELECT b.id, a.n + 1 FROM transaccion b JOIN abajo a ON b.transaccion_corregida_id = a.id WHERE b.perfil_id = ${perfilId})
+      SELECT ${COLUMNAS}, NULL AS parte
+        FROM abajo JOIN transaccion t ON t.perfil_id = ${perfilId} AND abajo.id IN (t.id, t.transaccion_revertida_id) ${UNIONES}
+       ORDER BY abajo.n, t.transaccion_revertida_id IS NOT NULL, t.fecha_registro, t.id`),
     /** Si es un cobro, el gasto de donde viene. */
     gasto: (await consulta<{ id: string; fecha: string }>(sql`
       SELECT g.id::text, g.fecha_real::text AS fecha FROM cuenta_por_cobrar x JOIN transaccion g ON g.perfil_id = x.perfil_id AND g.id = x.transaccion_id

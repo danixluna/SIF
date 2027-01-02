@@ -34,9 +34,13 @@ D2 pide que confirmar una transacción (incluida una reversión) y actualizar lo
 | Cuentas por cobrar (A-2, D6) | Cada cobro, reversión de cobro o ajuste recalcula el estado |
 | Corte asignado (P-13e) | Con liquidación activa, el corte de la FechaReal si está Abierto; si no, el Abierto |
 
+## Revertir y corregir (EP-10 HU-10 y HU-12)
+
+`src/modules/transacciones/correcciones.ts` arma las filas: la reversión y, al corregir, el movimiento correcto ligado a la original, en la misma transacción de base de datos. El reparto según `ModoRepartoReversion` se calcula en `devolucion.ts`, que también usa la pantalla para mostrarlo antes de guardar. La base cuida el tope, la reversión total antes de corregir (0006), que la reversión invierta los productos y que el reparto cuadre (0015).
+
 ## Lo que llega con su sprint
 
-Filas de `CorteObligacion` (Sprint 6), reparto y ajustes de cuentas por cobrar de una reversión según `ModoRepartoReversion` (Sprint 4), recálculo del estado de cuenta de tarjeta y `Reaviso` (Sprint 3). Cada uno se agrega en `sif.aplicar_transaccion()` con sus pruebas.
+Filas de `CorteObligacion` (Sprint 6), recálculo del estado de cuenta de tarjeta y `Reaviso` (Sprint 3). Cada uno se agrega en `sif.aplicar_transaccion()` con sus pruebas.
 
 ## Consecuencias
 

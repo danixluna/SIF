@@ -34,9 +34,9 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 5. **Reglas que dependen de una categoría base** (gasto desde una inversión solo con Comisiones; ingreso hacia una deuda solo con Reembolsos o Contracargos) identifican la categoría por `clave_base`, una columna que el modelo no tiene y que no cambia al renombrarla (migración 0011, 1-ene-2027). Así se cumple EP-1 HU-10 sin romper P0-04. Alternativa: no dejar renombrar esas tres.
 6. **Servicio Compartido:** el modelo pide miembro predeterminado si el ámbito es Individual; el esquema además lo deja vacío si es Compartido.
 7. **Bitácora de borrados:** el enum `Accion` no tiene "Baja"; un borrado (reemplazo de titulares, regeneración de snapshot) se registra como `Cambio` con el valor nuevo vacío.
-8. **Un Ajuste que revierte una transferencia entre monedas** cubre solo el lado de su producto, así que esa transferencia no queda revertida por completo con Ajustes en una sola cuenta. La forma prevista es la transferencia invertida.
+8. **Una transferencia solo se revierte con la transferencia invertida** (0015, `SIFR4`), también entre cuentas de la misma moneda. Un Ajuste toca una sola cuenta: el tope de I-1 la daría por revertida y la otra cuenta quedaría mal. En general, una reversión usa los productos de la original en sentido contrario.
 
-9. **Signo de un Ajuste en una deuda: el código no coincide con los documentos.** RT-02 y el Domain dicen que un Ajuste con la deuda como **destino** sube lo que se debe; `sif.deltas_transaccion` (0009) hace lo contrario, igual que en un pago. Hoy no afecta a nadie, porque aún no se pueden registrar deudas. Propuesta: seguir los documentos, con una migración antes de la primera deuda (Sprint 3).
+9. **Signo de un Ajuste en una deuda: el código no coincide con los documentos.** RT-02 y el Domain dicen que un Ajuste con la deuda como **destino** sube lo que se debe; `sif.deltas_transaccion` (0009) hace lo contrario, igual que en un pago. Hoy no afecta a nadie, porque aún no se pueden registrar deudas. Propuesta: seguir los documentos, con una migración antes de la primera deuda (Sprint 3). Esa migración también debe adaptar `SIFR4` (0015), que pide que la reversión de un Ajuste invierta los productos.
 10. **Meta ligada a una transferencia entre monedas:** el acumulado usa `MontoReal`, en la moneda del origen.
 11. **Capital de una inversión en una venta:** se resta `capital × monto ÷ valor` redondeado a 4 decimales; una Transferencia que entra es compra (suma capital) y un Ingreso que entra (rendimiento) no lo cambia.
 12. **Nombre de usuario (EP-1 HU-01):** la cuenta se crea en Supabase (ADR 0009), así que el nombre se propone a partir del correo y se confirma al configurar el perfil; después no cambia.
@@ -59,17 +59,24 @@ Decisiones que el modelo no fija y que el esquema resolvió de una forma razonab
 28. **Compartido sin regla vigente en la fecha:** se rechaza y se pide agregar una regla; no se reparte con una posterior.
 29. **Filtros de movimientos (EP-10 HU-08):** una cuenta incluye sus apartados, y una categoría, sus subcategorías. Al elegir a una persona se ve su parte; las transferencias y los ajustes, que no son de nadie, aparecen si tocan un producto suyo.
 30. **Movimiento anterior al último Ajuste de la cuenta:** se acepta con un aviso, porque ese saldo quizá ya lo incluía.
-31. **Condonar (EP-12 HU-06)** es definitivo y pide una nota. El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
+31. **Condonar (EP-12 HU-06)** pide una nota y solo lo revierte corregir el gasto (punto 36). El monto condonado lo fija la base: lo que falte por cobrar en ese momento.
+32. **Fecha de una corrección (EP-10 HU-12):** la reversión lleva la fecha en que se corrige y el movimiento correcto, la suya. Entre las dos, el saldo histórico de la cuenta equivocada sigue mostrando el error.
+33. **Ingreso cancelado (EP-10 HU-10):** su reversión es un Gasto con la misma categoría del ingreso, aunque esa categoría no aplique a gastos (0015).
+34. **Cobros de un gasto que se corrige (HU-12):** los documentos no lo dicen. Cada cobro se revierte y se registra otra vez, con su cuenta y su fecha, en la cuenta por cobrar del gasto correcto. Se rechaza si esa persona queda debiendo menos de lo que ya pagó.
+35. **Cobro de algo condonado:** se puede revertir y corregir. Lo que se deja de cobrar queda pendiente; el monto condonado no cambia (0015).
+36. **Gasto corregido con algo condonado:** la cuenta por cobrar nueva nace pendiente, sin condonar.
+37. **Ajuste posterior al movimiento que se corrige:** quizá ya compensaba el error. Se avisa y no se toca.
+38. **Gasto con una devolución parcial que se corrige:** se revierte lo que queda y el movimiento correcto parte de ese neto.
+39. **Reparto de una devolución (A-2):** lo que baja a cada quien suma siempre el monto devuelto y nadie queda en negativo (0015, `SIFR5`).
 
 ### Qué quedó para después de EP-10 y EP-12 (Sprint 2)
 
-- Revertir y corregir un movimiento (EP-10 HU-10 y HU-12): Sprint 4. Mientras tanto, se cuadra la cuenta. Las vistas ya descuentan las reversiones.
+- Revertir y corregir un movimiento (EP-10 HU-10 y HU-12) se adelantaron del Sprint 4. Falta lo que depende de otras épicas: capital de una inversión y signo de un Ajuste en una deuda (Sprint 3), y `CorteAsignado` de una reversión por Ajuste (Sprint 6).
 - Filtrar y ligar por servicio, nómina, meta o concepto: con cada épica. Movimientos planeados: con la primera que los genere.
 
 ### Qué quedó para después de EP-2 y EP-3
 
 - Tarjetas de crédito y adicionales: la regla ya existe, pero cargan a una deuda, que se da de alta en EP-4 (Sprint 3).
-- Corregir un saldo inicial con reversión: EP-10 HU-12. Mientras tanto, se cuadra.
 - Recalcular el corte abierto al corregir titulares: cuando existan los cortes (EP-12).
 
 ## Qué falta del Sprint 0

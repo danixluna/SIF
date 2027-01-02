@@ -13,7 +13,7 @@ import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { listarTarjetas } from "@/modules/tarjetas/tarjetas";
 import { AMBITOS, ESTADOS, opciones, TIPOS, VINCULOS } from "@/modules/transacciones/catalogos";
 import { listarMovimientos, nombreTarjeta, opcionesCategoria, opcionesProducto, POR_PAGINA, type MovimientoListado } from "@/modules/transacciones/consultas";
-import { Importe, llegada, tituloMovimiento } from "./importe";
+import { Importe, llegada, marcaCorreccion, tituloMovimiento } from "./importe";
 
 export const metadata = { title: "Movimientos" };
 
@@ -21,6 +21,7 @@ const FILTROS = ["desde", "hasta", "tipo", "cuenta", "categoria", "tarjeta", "am
 
 function Movimiento({ m, suParte }: { m: MovimientoListado; suParte: boolean }) {
   const titulo = tituloMovimiento(m);
+  const marca = marcaCorreccion(m);
   const ajeno = suParte && m.parte !== null;
   return (
     <li>
@@ -28,7 +29,7 @@ function Movimiento({ m, suParte }: { m: MovimientoListado; suParte: boolean }) 
         <span className="flex flex-wrap items-baseline gap-x-3">
           <span className="min-w-0 font-medium break-words">{titulo}</span>
           {m.estado !== "Confirmada" && <Badge variant="outline">{ESTADOS[m.estado]}</Badge>}
-          {m.esReversion && <Badge variant="outline">Devolución</Badge>}
+          {marca && <Badge variant="outline">{marca}</Badge>}
           <Importe movimiento={m} valor={ajeno ? m.parte! : m.monto} className="ml-auto font-medium" />
         </span>
         <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">

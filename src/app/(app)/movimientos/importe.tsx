@@ -22,5 +22,12 @@ export function tituloMovimiento(m: MovimientoListado): string {
   return m.contraparte ?? m.categoria ?? m.tipo;
 }
 
+/** En qué quedó un movimiento que se deshizo o se corrigió, o qué hace uno que deshace a otro (HU-10 y HU-12). */
+export function marcaCorreccion(m: MovimientoListado): string | null {
+  if (m.esReversion) return m.tipo === "Ingreso" ? "Devolución" : "Deshace otro";
+  if (m.corregidoPor) return "Corregido";
+  return m.deshecho && { todo: "Deshecho", parte: "Deshecho en parte" }[m.deshecho];
+}
+
 /** Entre monedas: lo que llegó al otro lado. */
 export const llegada = (m: MovimientoListado) => (m.montoDestino && m.monedaDestino ? formatearMonto(m.montoDestino, m.monedaDestino as Moneda) : null);

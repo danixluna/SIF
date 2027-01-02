@@ -10,7 +10,7 @@ Centralizar toda la información financiera del usuario para facilitar la toma d
 
 ## Estado
 
-🚧 Sprint 2 completo: perfil, miembros, categorías, regla de reparto, contrapartes, cuentas, apartados, tarjetas, movimientos y cuentas por cobrar. Sigue el Sprint 3.
+🚧 Sprint 2 completo: perfil, miembros, categorías, regla de reparto, contrapartes, cuentas, apartados, tarjetas, movimientos (con devoluciones y correcciones) y cuentas por cobrar. Sigue el Sprint 3.
 
 ## Stack
 

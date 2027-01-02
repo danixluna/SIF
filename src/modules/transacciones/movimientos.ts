@@ -2,6 +2,7 @@
  * Movimientos confirmados (EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-03). Aquí se leen y validan los datos de la
  * persona; los saldos los mueve la base al registrar (D2) y ahí se vuelven a validar las reglas de RT-02.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { categoria, miembro, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
@@ -41,7 +42,7 @@ export interface NuevoMovimiento extends Contexto {
   /** Ingreso y gasto: el Id de un miembro, o COMPARTIDO (HU-11). */
   deQuien?: string;
   /** Gasto: lo que deben terceros (EP-12 HU-03). */
-  porCobrar?: { contraparte: ContraparteElegida; monto: string; fechaCompromiso?: string; notas?: string }[];
+  porCobrar?: { /** Al corregir, la cuenta por cobrar de donde viene el renglón. */ de?: string; contraparte: ContraparteElegida; monto: string; fechaCompromiso?: string; notas?: string }[];
 }
 
 function deCatalogo<T extends object>(valor: string | undefined, catalogo: T): keyof T | null {
@@ -99,13 +100,14 @@ async function leerPertenencia(db: Db, perfilId: string, deQuien: string | undef
   return { ambito: "Individual", responsableMiembroId: deQuien };
 }
 
-async function leerPorCobrar(db: Db, perfilId: string, lineas: NonNullable<NuevoMovimiento["porCobrar"]>, monto: string, moneda: Moneda): Promise<Hijas["cuentasPorCobrar"]> {
-  const filas = [];
+/** Con `de`, los Ids nuevos permiten pasar los cobros de una cuenta por cobrar a la que la reemplaza (HU-12). */
+async function leerPorCobrar(db: Db, perfilId: string, lineas: NonNullable<NuevoMovimiento["porCobrar"]>, monto: string, moneda: Moneda) {
+  const filas: (NonNullable<Hijas["cuentasPorCobrar"]>[number] & { id: string; de?: string })[] = [];
   for (const l of lineas) {
     const contraparteId = await resolverContraparte(db, perfilId, l.contraparte);
     if (!contraparteId) throw new ErrorSif("Escribe quién te debe, o quita ese renglón.");
     if (l.fechaCompromiso && !esFecha(l.fechaCompromiso)) throw new ErrorSif("La fecha en que te van a pagar no es válida.");
-    filas.push({ contraparteId, monto: leerMontoPositivo(l.monto, "lo que te deben"), fechaCompromiso: l.fechaCompromiso || null, notas: opcional(l.notas, "las notas de lo que te deben", 500) });
+    filas.push({ id: randomUUID(), de: l.de || undefined, contraparteId, monto: leerMontoPositivo(l.monto, "lo que te deben"), fechaCompromiso: l.fechaCompromiso || null, notas: opcional(l.notas, "las notas de lo que te deben", 500) });
   }
   if (filas.length > 0) {
     // CP-16. La base también lo rechaza (SIFX8); aquí el mensaje dice cuánto.
@@ -118,7 +120,7 @@ async function leerPorCobrar(db: Db, perfilId: string, lineas: NonNullable<Nuevo
 }
 
 /** P-10: gastar más de lo disponible se permite, con aviso. */
-async function avisoDisponible(db: Db, perfilId: string, productoId: string): Promise<string | undefined> {
+export async function avisoDisponible(db: Db, perfilId: string, productoId: string): Promise<string | undefined> {
   const [d] = (await db.execute(sql`
     SELECT c.nombre, p.moneda, v.saldo_disponible::text AS disponible
       FROM vw_cuenta_saldo_disponible v
@@ -131,15 +133,15 @@ async function avisoDisponible(db: Db, perfilId: string, productoId: string): Pr
   return d && `Ojo: el disponible de ${d.nombre} quedó en ${formatearMonto(d.disponible, d.moneda)}.`;
 }
 
-/** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
-export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
+/** Valida lo capturado y arma la fila con lo que deben terceros. No registra el movimiento. */
+export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string) {
   if (!Object.hasOwn(TIPOS, datos.tipo)) throw new ErrorSif("Elige el tipo de movimiento.");
   const tipo = datos.tipo as Tipo;
   const producto = await leerProducto(db, perfilId, datos.productoId, tipo === "Transferencia" ? "Elige de dónde sale el dinero." : "Elige la cuenta.");
   const montoReal = leerMontoPositivo(datos.monto, "el monto");
   const fechaReal = exigirFechaPasada(datos.fecha, hoy);
   const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal };
-  const hijas: Hijas = {};
+  let porCobrar: Awaited<ReturnType<typeof leerPorCobrar>> = [];
 
   if (tipo === "Ajuste") {
     if (datos.sentido !== "sube" && datos.sentido !== "baja") throw new ErrorSif("Elige si el saldo sube o baja.");
@@ -167,12 +169,18 @@ export async function registrarMovimiento(db: Db, perfilId: string, datos: Nuevo
       if (!esUuid(datos.tarjetaId)) throw new ErrorSif("Esa tarjeta no existe en tu perfil.");
       fila.tarjetaId = datos.tarjetaId;
     }
-    if (tipo === "Gasto" && datos.porCobrar?.length) hijas.cuentasPorCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
+    if (tipo === "Gasto" && datos.porCobrar?.length) porCobrar = await leerPorCobrar(db, perfilId, datos.porCobrar, montoReal, producto.moneda);
   }
   if (tipo !== "Ajuste" && datos.contraparte) fila.contraparteId = await resolverContraparte(db, perfilId, datos.contraparte);
 
-  const id = await registrarTransaccion(db, fila, hijas);
-  return { id, monto: montoReal, moneda: producto.moneda, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
+  return { fila, porCobrar };
+}
+
+/** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
+export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
+  const { fila, porCobrar } = await prepararMovimiento(db, perfilId, datos, hoy);
+  const id = await registrarTransaccion(db, fila, { cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
+  return { id, monto: fila.montoReal!, moneda: fila.moneda!, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }
 
 /**

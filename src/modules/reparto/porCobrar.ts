@@ -5,7 +5,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { categoria, cuentaPorCobrar } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
-import { formatearMonto, type Moneda } from "@/lib/dinero";
+import { aEntero, formatearMonto, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { exigirFechaPasada } from "@/lib/fechas";
 import { esUuid, obligatorio, opcional } from "@/lib/texto";
@@ -14,6 +14,9 @@ import { leerMontoPositivo, leerProducto } from "@/modules/transacciones/movimie
 
 export type EstadoPorCobrar = (typeof cuentaPorCobrar.$inferSelect)["estado"];
 export const ESTADOS_POR_COBRAR: Record<EstadoPorCobrar, string> = { Pendiente: "Pendiente", Parcial: "Cobrada en parte", Cobrada: "Cobrada", Condonada: "Dada por perdida" };
+
+/** El estado como se lee. Si una devolución o una corrección bajó todo, ya no se debe nada aunque nadie haya pagado. */
+export const nombreEstado = (x: { estado: EstadoPorCobrar; monto: string; reducido: string }) => (aEntero(x.monto) === aEntero(x.reducido) ? "Ya no te debe" : ESTADOS_POR_COBRAR[x.estado]);
 
 export interface PorCobrar {
   id: string;
@@ -99,7 +102,7 @@ async function obtener(db: Db, perfilId: string, id: string) {
  * HU-04: un Ingreso de la categoría Reembolsos ligado a la cuenta por cobrar. El dinero es de quien pagó el gasto:
  * si lo pagó una cuenta mancomunada, se reparte entre sus titulares según su porcentaje.
  */
-export async function registrarCobro(db: Db, perfilId: string, id: string, datos: { monto: string; productoId: string; fecha: string; notas?: string }, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda }> {
+export async function registrarCobro(db: Db, perfilId: string, id: string, datos: { monto: string; productoId: string; fecha: string; notas?: string }, hoy: string, corrige?: string): Promise<{ id: string; monto: string; moneda: Moneda }> {
   const x = await obtener(db, perfilId, id);
   const montoReal = leerMontoPositivo(datos.monto, "lo que te pagó");
   const producto = await leerProducto(db, perfilId, datos.productoId, "Elige a qué cuenta entró el dinero.");
@@ -127,6 +130,7 @@ export async function registrarCobro(db: Db, perfilId: string, id: string, datos
       ambito: unico ? "Individual" : "Compartido",
       responsableMiembroId: unico?.miembroId,
       notas: opcional(datos.notas, "las notas", 1000),
+      transaccionCorregidaId: corrige, // HU-12: el cobro que este reemplaza
     },
     unico ? {} : { reparto: titulares },
   );
@@ -136,6 +140,7 @@ export async function registrarCobro(db: Db, perfilId: string, id: string, datos
 /** HU-06: no mueve dinero. Lo pendiente pasa a ser gasto de quien pagó (vw_transaccion_parte_miembro). */
 export async function condonar(db: Db, perfilId: string, id: string, nota: string, hoy: string): Promise<void> {
   const x = await obtener(db, perfilId, id);
+  if (x.estado === "Condonada") throw new ErrorSif("Eso ya lo diste por perdido.");
   const motivo = obligatorio(nota, "la nota de por qué lo das por perdido", 500);
   await db
     .update(cuentaPorCobrar)

@@ -28,15 +28,22 @@ export function formatearMonto(monto: string, moneda: Moneda): string {
 }
 
 const ESCALA = 10_000n;
-const aEntero = (monto: string) => {
+/** "12.5" → 125000n: el monto en diezmilésimas, para calcular exacto. */
+export const aEntero = (monto: string) => {
   const [enteros, decimales = ""] = sinSigno(monto).split(".");
   const valor = BigInt(enteros || "0") * ESCALA + BigInt(decimales.padEnd(4, "0"));
   return monto.startsWith("-") ? -valor : valor;
 };
 
+export function deEntero(valor: bigint): string {
+  const abs = valor < 0n ? -valor : valor;
+  return `${valor < 0n ? "-" : ""}${abs / ESCALA}.${String(abs % ESCALA).padStart(4, "0")}`;
+}
+
 /** total − partes, exacto a 4 decimales. Para avisar mientras se captura; lo que se guarda lo calcula la base. */
 export function restarMontos(total: string, partes: string[]): string {
-  const r = partes.reduce((s, p) => s - aEntero(p), aEntero(total));
-  const abs = r < 0n ? -r : r;
-  return `${r < 0n ? "-" : ""}${abs / ESCALA}.${String(abs % ESCALA).padStart(4, "0")}`;
+  return deEntero(partes.reduce((s, p) => s - aEntero(p), aEntero(total)));
 }
+
+/** "300.0000" → "300.00", para proponer un monto en un campo sin perder decimales. */
+export const paraCampo = (monto: string) => monto.replace(/(\.\d\d)00$/, "$1");
