@@ -4,24 +4,24 @@ Los documentos de análisis de SIF viven en Dropbox, en `/SIF/Docs`; las auditor
 
 ## Versiones vigentes (2-ene-2027)
 
-Tabla 1.1 del Plan de Desarrollo v0.11. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-7 (puntos 69 a 75). La U-8 y la U-9 (puntos 76 y 77) van en las versiones siguientes.
+Tabla 1.1 del Plan de Desarrollo v0.12. Recogen las decisiones L-1 a L-4 (puntos 40 a 43), T-1 a T-7 (puntos 56 a 68) y U-1 a U-9 (puntos 69 a 77).
 
 | Documento | Versión vigente |
 |---|---|
-| Modelo de dominio | `Domain_v0.25.md` |
-| Modelo relacional | `ModeloRelacional_v0.17.md` |
-| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.14.md` (115 HU, 12 épicas) |
-| Épicas | `SIF_Epicas_MVP_v0.11.md` |
-| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.11.md` (CP-01 a CP-106, PM-01 a PM-09) |
-| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.10.md` |
-| Plan de desarrollo | `Plan_Desarrollo_v0.11.md` |
+| Modelo de dominio | `Domain_v0.26.md` |
+| Modelo relacional | `ModeloRelacional_v0.18.md` |
+| Historias de usuario | `SIF_Historias_Usuario_MVP_v0.15.md` (115 HU, 12 épicas) |
+| Épicas | `SIF_Epicas_MVP_v0.12.md` |
+| Escenarios de prueba | `SIF_Escenarios_Prueba_v0.12.md` (CP-01 a CP-108, PM-01 a PM-09) |
+| Matriz de trazabilidad | `SIF_Matriz_Trazabilidad_v0.11.md` |
+| Plan de desarrollo | `Plan_Desarrollo_v0.12.md` |
 | Auditoría integral pre-desarrollo | `auditoria/Auditoria_SIF_Integral_2026-12-19.md` |
 
 Antes de trabajar, revisa en Dropbox si hay una versión más nueva que las de esta tabla.
 
-## Cómo se tradujo el Modelo v0.17 a SQL
+## Cómo se tradujo el Modelo v0.18 a SQL
 
-`db/migrations` sigue `ModeloRelacional_v0.17.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
+`db/migrations` sigue `ModeloRelacional_v0.18.md` tabla por tabla. Convenciones en `docs/adr/0002-orm-drizzle.md` (nombres) y `docs/adr/0006-rls-aislamiento-perfil.md` (aislamiento).
 
 ### Puntos por confirmar con el dueño del producto
 

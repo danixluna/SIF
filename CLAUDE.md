@@ -7,7 +7,7 @@ SIF (Sistema de Información Financiera Personal) es una app de finanzas persona
 - **Diseño funcional:** en Dropbox, `/SIF/Docs`. Versiones vigentes y lo que el esquema resolvió por su cuenta: `docs/dominio/README.md`. Las reglas tienen claves (D2, X-02, I-1, CP-86…); cítalas en comentarios y PR.
 - **Documentos:** nunca se borran ni se sobrescriben. Una versión nueva es un archivo nuevo. Revisa la numeración antes de crear una.
 - **Decisiones técnicas:** `docs/adr/`.
-- **Esquema:** `db/migrations/*.sql` (escrito a mano, fiel a `ModeloRelacional_v0.17.md`). `src/db/generado/schema.ts` se genera; no se edita.
+- **Esquema:** `db/migrations/*.sql` (escrito a mano, fiel a `ModeloRelacional_v0.18.md`). `src/db/generado/schema.ts` se genera; no se edita.
 
 ## Comandos
 
@@ -51,6 +51,6 @@ docs/adr/        decisiones técnicas    docs/dominio/   versiones vigentes y pu
 scripts/         migrar, sembrar, ajustar el esquema de Drizzle
 src/app/         Next.js (App Router)   src/db/   cliente, sesión y esquema generado de Drizzle
 src/lib/         Supabase (servidor y proxy), rutas        src/proxy.ts   sesión en cada petición
-src/modules/     un módulo por épica (Plan v0.11, 3.2); hoy usuario/, perfil-miembros/, reparto/, transacciones/, contrapartes/, productos/, tarjetas/, deudas/, servicios/, etiquetas/ y adjuntos/
+src/modules/     un módulo por épica (Plan v0.12, 3.2); hoy usuario/, perfil-miembros/, reparto/, transacciones/, contrapartes/, productos/, tarjetas/, deudas/, servicios/, etiquetas/ y adjuntos/
 tests/db/        reglas del esquema contra PostgreSQL real    tests/modulos/   módulos con Drizzle    tests/e2e/   pantallas
 ```
