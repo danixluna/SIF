@@ -23,12 +23,12 @@ export default async function PaginaCorregir({ params }: { params: Promise<{ id:
   const { id } = await params;
   const datos = await conPerfil(async (db, p) => {
     const m = await detalleMovimiento(db, p.id, id);
-    return m && { m, opciones: await opcionesMovimiento(db, p.id), ajustes: await ajustesPosteriores(db, p.id, id), ...(await pendiente(db, p.id, id)) };
+    return m && { m, opciones: await opcionesMovimiento(db, p.id, [m.fila.productoOrigenId, m.fila.productoDestinoId]), ajustes: await ajustesPosteriores(db, p.id, id), ...(await pendiente(db, p.id, id)) };
   });
   if (!datos) notFound();
   const { m, queda, quedaDestino, ajustes } = datos;
   const { fila } = m;
-  if (m.esReversion || m.corregidoPor || m.estado !== "Confirmada") redirect(`/movimientos/${id}`);
+  if (m.esReversion || m.corregidoPor || (m.aMeses && m.tipo === "Ajuste") || m.estado !== "Confirmada") redirect(`/movimientos/${id}`);
 
   // Si ya se deshizo una parte, se corrige lo que queda; si se deshizo todo, se parte de lo que se capturó.
   const deshecho = esCero(queda);
@@ -49,6 +49,7 @@ export default async function PaginaCorregir({ params }: { params: Promise<{ id:
     sentido: fila.productoOrigenId ? "baja" : "sube",
     monto,
     montoDestino: fila.montoDestino ? paraCampo(quedaDestino && !esCero(quedaDestino) ? quedaDestino : fila.montoDestino) : "",
+    meses: m.aMeses ? String(m.aMeses.meses) : "",
     categoria: categorias.find((c) => c.id === fila.categoriaId)?.id ?? null,
     tarjeta: tarjetas.find((t) => t.id === fila.tarjetaId)?.id ?? "",
     deQuien: fila.ambito === "Compartido" ? COMPARTIDO : (miembros.find((x) => x.id === fila.responsableMiembroId)?.id ?? (fila.responsableMiembroId && miembros.length > 1 ? "" : null)),

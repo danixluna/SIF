@@ -17,6 +17,8 @@ export type NuevaTransaccion = typeof transaccion.$inferInsert;
 export interface Hijas {
   reparto?: Omit<typeof transaccionReparto.$inferInsert, "transaccionId" | "perfilId">[];
   cuentasPorCobrar?: Omit<typeof cuentaPorCobrar.$inferInsert, "transaccionId" | "perfilId">[];
+  /** De un Gasto con una tarjeta de crédito: a cuántos meses sin intereses (T-1). */
+  meses?: number | null;
   /** De una reversión: lo que baja lo que debe cada tercero (A-2). */
   ajustes?: { cuentaPorCobrarId: string; monto: string }[];
 }
@@ -53,6 +55,10 @@ export async function registrarTransaccion(db: Db, datos: NuevaTransaccion, hija
     }
     if (hijas.ajustes?.length) {
       await tx.insert(cuentaPorCobrarAjuste).values(hijas.ajustes.map((a) => ({ ...a, perfilId: datos.perfilId, transaccionReversionId: id, fecha: datos.fechaReal! })));
+    }
+    if (hijas.meses) {
+      await tx.execute(sql`SELECT sif.registrar_compra_meses(${datos.perfilId}::uuid, ${datos.productoOrigenId}::uuid, ${id}::uuid, NULL,
+        ${datos.montoReal}::numeric, ${hijas.meses}::integer, 0, ${datos.fechaReal}::date)`);
     }
     return id;
   });

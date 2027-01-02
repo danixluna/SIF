@@ -8,7 +8,7 @@ import type { Db } from "@/db/tipos";
 import { aEntero, deEntero, esCero, esNegativo, leerMonto, sinSigno, type Moneda } from "@/lib/dinero";
 import { ErrorSif } from "@/lib/errores";
 import { esFecha, exigirFechaPasada } from "@/lib/fechas";
-import { esUuid, obligatorio } from "@/lib/texto";
+import { esUuid, leerEntero, obligatorio } from "@/lib/texto";
 import { resolverContraparte, type ContraparteElegida } from "@/modules/contrapartes/contrapartes";
 import { obtenerProducto } from "@/modules/productos/cuentas";
 import { tipoCambioEn } from "@/modules/productos/tipoCambio";
@@ -27,7 +27,16 @@ export interface DatosDeuda {
   periodicidad?: string;
   generaIntereses?: boolean;
   tasa?: string;
-  /** Solo tarjeta de crédito. */
+  /** Lo que se recibió, neto. En una tarjeta no se pide. Al editar, sin él no cambia. */
+  montoOriginal?: string;
+  /** Lo que se pagó antes de registrarla en SIF (T-4). Vacío: al crearla, lo que se recibió menos lo que se debe; al editarla, nada. */
+  pagadoAntes?: string;
+  /** Solo tarjeta de crédito: el corte es un día del mes o, con "dias", cada tantos días (T-2). */
+  ciclo?: string;
+  cicloDias?: string;
+  /** Un corte que se conoce; los demás se cuentan desde ahí. */
+  corteReferencia?: string;
+  diasParaPagar?: string;
   diaCorte?: string;
   diaLimite?: string;
   limiteCredito?: string;
@@ -35,8 +44,6 @@ export interface DatosDeuda {
 export interface NuevaDeuda extends DatosDeuda {
   tipo: string;
   moneda: string;
-  /** Lo que se recibió, neto. En una tarjeta no se pide. */
-  montoOriginal?: string;
   saldoInicial: string;
   fechaSaldo: string;
   fechaOrigen?: string;
@@ -49,17 +56,27 @@ function leerTasa(valor: string | undefined): string {
   return tasa;
 }
 
-function leerEntero(valor: string | undefined, campo: string, maximo: number): number {
-  const texto = (valor ?? "").trim();
-  if (!texto) throw new ErrorSif(`Falta ${campo}.`);
-  const n = /^\d{1,4}$/.test(texto) ? Number(texto) : 0;
-  if (n < 1 || n > maximo) throw new ErrorSif(`Revisa ${campo}: debe ser un número del 1 al ${maximo}.`);
-  return n;
-}
-
 function leerPeriodicidad(valor: string | undefined): Periodicidad | null {
   if (valor && !Object.hasOwn(PERIODICIDADES, valor)) throw new ErrorSif("Elige cada cuándo se paga.");
   return (valor as Periodicidad) || null;
+}
+
+/** T-2: o un día fijo del mes, o cada tantos días desde un corte conocido. */
+function leerCiclo(d: DatosDeuda) {
+  if (d.ciclo !== "dias") {
+    return {
+      diaCorte: leerEntero(d.diaCorte, "el día de corte", 31),
+      diaLimitePago: leerEntero(d.diaLimite, "el día límite de pago", 31),
+      cicloDias: null, corteReferencia: null, diasParaPagar: null,
+    };
+  }
+  if (!d.corteReferencia || !esFecha(d.corteReferencia)) throw new ErrorSif("Escribe la fecha de uno de sus cortes.");
+  return {
+    diaCorte: null, diaLimitePago: null,
+    cicloDias: leerEntero(d.cicloDias, "cada cuántos días corta", 60, 7),
+    corteReferencia: d.corteReferencia,
+    diasParaPagar: leerEntero(d.diasParaPagar, "cuántos días hay para pagar", 60),
+  };
 }
 
 async function condiciones(db: Db, perfilId: string, tipo: TipoDeuda, d: DatosDeuda) {
@@ -75,8 +92,7 @@ async function condiciones(db: Db, perfilId: string, tipo: TipoDeuda, d: DatosDe
   if (tipo === "TarjetaCredito") {
     return {
       ...comunes,
-      diaCorte: leerEntero(d.diaCorte, "el día de corte", 31),
-      diaLimitePago: leerEntero(d.diaLimite, "el día límite de pago", 31),
+      ...leerCiclo(d),
       limiteCredito: d.limiteCredito?.trim() ? leerMontoPositivo(d.limiteCredito, "el límite de crédito") : null,
     };
   }
@@ -110,6 +126,9 @@ export async function crearDeuda(db: Db, perfilId: string, datos: NuevaDeuda, ho
   const fechaSaldo = exigirFechaPasada(datos.fechaSaldo, hoy);
   if (fechaOrigen && fechaSaldo < fechaOrigen) throw new ErrorSif("La fecha de lo que se debe no puede ser anterior a la fecha en que empezó la deuda.");
   const valores = await condiciones(db, perfilId, tipo, datos);
+  const montoOriginal = esTarjeta ? "0" : leerMontoPositivo(datos.montoOriginal ?? "", "lo que se recibió");
+  const falta = aEntero(montoOriginal) - aEntero(saldo);
+  const pagadoAntes = esTarjeta ? "0" : datos.pagadoAntes?.trim() ? leerMonto(datos.pagadoAntes, "lo que ya habías pagado") : deEntero(falta > 0n ? falta : 0n);
   const { titularidad, filas } = await prepararTitulares(db, perfilId, datos.titulares);
 
   const [p] = await db.insert(producto).values({ perfilId, tipoProducto: "Deuda", moneda: datos.moneda, titularidad }).returning({ id: producto.id });
@@ -119,7 +138,8 @@ export async function crearDeuda(db: Db, perfilId: string, datos: NuevaDeuda, ho
     perfilId,
     tipo,
     ...valores,
-    montoOriginal: esTarjeta ? "0" : leerMontoPositivo(datos.montoOriginal ?? "", "lo que se recibió"),
+    montoOriginal,
+    pagadoAntes,
     fechaOrigen,
     cantidadPagos: llevaCantidadPagos(tipo) && datos.cantidadPagos?.trim() ? leerEntero(datos.cantidadPagos, "la cantidad de pagos", 1200) : null,
   });
@@ -147,7 +167,11 @@ export async function editarDeuda(db: Db, perfilId: string, id: string, datos: D
   const [d] = await db.select({ tipo: deuda.tipo }).from(deuda).where(suya);
   // Los cortes que ya pasaron se cierran con las condiciones que tenían.
   if (d!.tipo === "TarjetaCredito") await db.execute(sql`SELECT sif.generar_estados_cuenta(${perfilId}::uuid, ${hoy}::date)`);
-  await db.update(deuda).set(await condiciones(db, perfilId, d!.tipo, datos)).where(suya);
+  const montos = d!.tipo !== "TarjetaCredito" && {
+    ...(datos.montoOriginal !== undefined && { montoOriginal: leerMontoPositivo(datos.montoOriginal, "lo que se recibió") }),
+    ...(datos.pagadoAntes !== undefined && { pagadoAntes: leerMonto(datos.pagadoAntes.trim() || "0", "lo que ya habías pagado") }),
+  };
+  await db.update(deuda).set({ ...(await condiciones(db, perfilId, d!.tipo, datos)), ...montos }).where(suya);
   await cambiarTitulares(db, perfilId, id, datos.titulares);
 }
 
@@ -180,7 +204,7 @@ export interface DeudaListada {
   nombre: string;
   tipo: TipoDeuda;
   moneda: Moneda;
-  estado: "Activo" | "Liquidada";
+  estado: "Activo" | "Liquidada" | "Inactivo";
   contraparte: string;
   titulares: { nombre: string; porcentaje: string }[];
   /** De todos, o la parte del miembro si se filtra por uno. */
@@ -199,18 +223,18 @@ export interface DeudaListada {
 
 export interface FiltroDeudas {
   tipo?: string;
-  /** "Activa", "Liquidada" o "todas". Sin elegir: las activas y las tarjetas de crédito, aunque estén en ceros. */
+  /** "Activa", "Liquidada", "Archivada" o "todas". Sin elegir: las activas y las tarjetas de crédito sin archivar, aunque estén en ceros. */
   estado?: string;
   miembroId?: string;
 }
 
 /** HU-06: de la que más se debe a la que menos. */
 export async function listarDeudas(db: Db, perfilId: string, hoy: string, f: FiltroDeudas = {}): Promise<DeudaListada[]> {
-  const estado = { Activa: sql`p.estado = 'Activo'`, Liquidada: sql`p.estado = 'Liquidada'`, todas: sql`true` }[f.estado ?? ""] ?? sql`(p.estado = 'Activo' OR d.tipo = 'TarjetaCredito')`;
+  const estado = { Activa: sql`p.estado = 'Activo'`, Liquidada: sql`p.estado = 'Liquidada'`, Archivada: sql`p.estado = 'Inactivo'`, todas: sql`true` }[f.estado ?? ""] ?? sql`(p.estado = 'Activo' OR (d.tipo = 'TarjetaCredito' AND p.estado <> 'Inactivo'))`;
   const filas = await db.execute(sql`
     SELECT d.id::text, d.nombre, d.tipo, p.moneda, p.estado, k.nombre AS contraparte, ${f.miembroId ? sql`v.parte` : sql`d.saldo_pendiente`}::text AS saldo,
            d.pago_esperado::text AS "pagoEsperado", d.periodicidad, (d.limite_credito - d.saldo_pendiente)::text AS disponible,
-           sif.proxima_fecha_pago(d.dia_corte, d.dia_limite_pago, ${hoy}::date)::text AS "proximoPago",
+           sif.proxima_fecha_pago(d, ${hoy}::date)::text AS "proximoPago",
            e.pago_minimo::text AS minimo, e.estado = 'Confirmado' AS "minimoConfirmado", y.falta_minimo::text AS "faltaMinimo", e.fecha_limite_pago::text AS limite,
            sif.situacion_estado_cuenta(e.pago_minimo, e.pago_no_generar_intereses, y.pagado, e.fecha_limite_pago, ${hoy}::date) AS situacion,
            (SELECT json_agg(json_build_object('nombre', m.nombre, 'porcentaje', t.porcentaje::text) ORDER BY m.rol, m.nombre) FROM producto_titular t
@@ -277,8 +301,9 @@ export async function detalleDeuda(db: Db, perfilId: string, id: string, hoy: st
       contraparte: contraparte.nombre,
       costo: vwDeudaCosto.costo,
       disponible: sql<string | null>`(${deuda.limiteCredito} - ${deuda.saldoPendiente})::text`,
-      proximoPago: sql<string | null>`sif.proxima_fecha_pago(${deuda.diaCorte}, ${deuda.diaLimitePago}, ${hoy}::date)::text`,
-      ultimoCorte: sql<string | null>`sif.dia_anterior(${hoy}::date, ${deuda.diaCorte})::text`,
+      proximoPago: sql<string | null>`sif.proxima_fecha_pago(deuda, ${hoy}::date)::text`,
+      ultimoCorte: sql<string | null>`sif.corte_anterior(deuda, ${hoy}::date)::text`,
+      proximoCorte: sql<string | null>`sif.corte_siguiente(deuda, ${hoy}::date)::text`,
     })
     .from(deuda)
     .innerJoin(producto, and(eq(producto.perfilId, deuda.perfilId), eq(producto.id, deuda.id)))

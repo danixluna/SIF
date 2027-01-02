@@ -9,7 +9,7 @@ import { RepartoMovimiento, type RepartoInicial } from "@/components/reparto-mov
 import { SelectorContraparte, type Nuevas } from "@/components/selector-contraparte";
 import { Button } from "@/components/ui/button";
 import type { Accion } from "@/lib/formularios";
-import { esNegativo, formatearMonto, montoONada, restarMontos, sinSigno, type Moneda } from "@/lib/dinero";
+import { esNegativo, formatearMonto, mensualidadDe, montoONada, restarMontos, sinSigno, type Moneda } from "@/lib/dinero";
 import { fechaLarga } from "@/lib/fechas";
 import { cn } from "@/lib/utils";
 import { aceptaCategoria, COMPARTIDO, opciones, TIPOS, type Tipo } from "@/modules/transacciones/catalogos";
@@ -32,6 +32,8 @@ export interface MovimientoInicial extends ContextoInicial {
   sentido: string;
   monto: string;
   montoDestino: string;
+  /** A cuántos meses, si fue con tarjeta de crédito. */
+  meses: string;
   categoria: string | null;
   tarjeta: string;
   deQuien: string | null;
@@ -107,6 +109,7 @@ function Campos({
   const [deQuien, setDeQuien] = useState(inicial?.deQuien ?? null);
   const [monto, setMonto] = useState(inicial?.monto ?? "");
   const [montoDestino, setMontoDestino] = useState(inicial?.montoDestino ?? "");
+  const [meses, setMeses] = useState(inicial?.meses ?? "");
   const [nuevas, setNuevas] = useState<Nuevas>({});
   const [deudas, setDeudas] = useState<Deuda[]>(() => (inicial?.porCobrar ?? []).map((x, i) => ({ n: i + 1, monto: x.monto, inicial: x })));
 
@@ -131,6 +134,7 @@ function Campos({
   const total = montoONada(monto);
   const deben = tipo === "Gasto" ? deudas.map((d) => montoONada(d.monto)) : [];
   const hogar = total && deben.every((d) => d !== null) ? restarMontos(total, deben as string[]) : null;
+  const cuantos = /^\d{1,2}$/.test(meses) ? Number(meses) : 0;
   const entreMonedas = tipo === "Transferencia" && origen && llega && origen.moneda !== llega.moneda;
 
   const pago = montoONada(entreMonedas ? montoDestino : monto);
@@ -172,6 +176,21 @@ function Campos({
         <Campo id="fecha" etiqueta="Cuándo" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
         {tipo !== "Ajuste" && (
           <Seleccion id="categoria" etiqueta="Categoría" opciones={categorias.map((c) => [c.id, c.nombre])} vacia="Elige una" value={idCategoria} onChange={(e) => setCategoria(e.target.value)} required />
+        )}
+        {tipo === "Gasto" && origen?.esTarjeta && (
+          <Campo
+            id="meses"
+            etiqueta="A cuántos meses sin intereses (opcional)"
+            ayuda={
+              total && cuantos >= 2 && cuantos <= 60
+                ? `${cuantos} mensualidades de ${formatearMonto(mensualidadDe(total, cuantos), moneda)}, una en cada corte. Cuenta como gasto completo el día de la compra.`
+                : "Déjalo vacío si es un solo pago."
+            }
+            inputMode="numeric"
+            autoComplete="off"
+            value={meses}
+            onChange={(e) => setMeses(e.target.value)}
+          />
         )}
       </div>
       {yaContado && (

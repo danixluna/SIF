@@ -57,14 +57,15 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
   const consulta = await searchParams;
   const filtros = Object.fromEntries(FILTROS.flatMap((f) => (consulta[f] ? [[f, consulta[f]]] : []))) as Partial<Record<(typeof FILTROS)[number], string>>;
   const pagina = /^[1-9]\d{0,5}$/.test(consulta.pagina ?? "") ? Number(consulta.pagina) : 1;
-  const { miembros, miembro, filas, total, productos, categorias, tarjetas } = await conPerfil(async (db, p) => {
+  const correcciones = consulta.correcciones === "1";
+  const { miembros, miembro, filas, total, ocultos, productos, categorias, tarjetas } = await conPerfil(async (db, p) => {
     const miembros = (await listarMiembros(db, p.id)).filter((m) => m.estado === "Activo");
     const miembro = miembros.find((m) => m.id === consulta.miembro);
     const { cuenta, ...otros } = filtros;
     return {
       miembros,
       miembro,
-      ...(await listarMovimientos(db, p.id, { ...otros, producto: cuenta, miembro: miembro?.id, pagina })),
+      ...(await listarMovimientos(db, p.id, { ...otros, producto: cuenta, miembro: miembro?.id, correcciones, pagina })),
       productos: await opcionesProducto(db, p.id),
       categorias: await opcionesCategoria(db, p.id),
       tarjetas: await listarTarjetas(db, p.id),
@@ -73,7 +74,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
   // RT-06: con una persona elegida se ve su parte, o el total si se pide.
   const suParte = miembro !== undefined && consulta.ver !== "total";
   const irA = (cambios: Record<string, string>) => {
-    const q = new URLSearchParams({ ...filtros, ...(miembro && { miembro: miembro.id }), ...(miembro && !suParte && { ver: "total" }), ...cambios });
+    const q = new URLSearchParams({ ...filtros, ...(miembro && { miembro: miembro.id }), ...(miembro && !suParte && { ver: "total" }), ...(correcciones && { correcciones: "1" }), ...cambios });
     for (const [k, v] of [...q]) if (!v) q.delete(k);
     return q.size > 0 ? `/movimientos?${q}` : "/movimientos";
   };
@@ -89,7 +90,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
         </Button>
       </div>
       <div className="grid gap-3">
-        <FiltroMiembro ruta="/movimientos" todos="Todo el hogar" miembros={miembros} actual={miembro?.id} mas={filtros} />
+        <FiltroMiembro ruta="/movimientos" todos="Todo el hogar" miembros={miembros} actual={miembro?.id} mas={{ ...filtros, ...(correcciones && { correcciones: "1" }) }} />
         {miembro && (
           <p className="text-sm text-muted-foreground">
             {suParte ? `Cada monto es la parte de ${miembro.nombre}. ` : "Cada monto es el total del movimiento. "}
@@ -101,6 +102,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
           <form key={irA({})} action="/movimientos" role="search" className="grid gap-4 border-t py-4 sm:grid-cols-2">
             {miembro && <input type="hidden" name="miembro" value={miembro.id} />}
             {miembro && !suParte && <input type="hidden" name="ver" value="total" />}
+            {correcciones && <input type="hidden" name="correcciones" value="1" />}
             <Campo id="desde" etiqueta="Desde" type="date" defaultValue={filtros.desde} />
             <Campo id="hasta" etiqueta="Hasta" type="date" defaultValue={filtros.hasta} />
             <Seleccion id="cuenta" etiqueta="Cuenta" ayuda="Incluye sus apartados." opciones={productos.map((p) => [p.id, p.activo ? p.nombre : `${p.nombre} (inactiva)`])} {...con(filtros.cuenta)} />
@@ -114,10 +116,15 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
               <Button type="submit" variant="outline">
                 Aplicar
               </Button>
-              {activos > 0 && <Enlace href={miembro ? `/movimientos?miembro=${miembro.id}` : "/movimientos"}>Quitar filtros</Enlace>}
+              {activos > 0 && <Enlace href={irA(Object.fromEntries(FILTROS.map((f) => [f, ""])))}>Quitar filtros</Enlace>}
             </div>
           </form>
         </details>
+        {(ocultos > 0 || correcciones) && (
+          <Enlace href={irA({ correcciones: correcciones ? "" : "1" })} className="w-fit">
+            {correcciones ? "Ocultar correcciones" : `Mostrar correcciones (${ocultos})`}
+          </Enlace>
+        )}
       </div>
       {filas.length > 0 ? (
         <div className="grid gap-5">
@@ -137,7 +144,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
           <Paginas pagina={pagina} total={total} porPagina={POR_PAGINA} irA={(n) => irA({ pagina: String(n) })} />
         </div>
       ) : (
-        <p>{activos > 0 || miembro || pagina > 1 ? "Ningún movimiento coincide." : "Aún no hay movimientos. Registra tu primer gasto o ingreso."}</p>
+        <p>{activos > 0 || miembro || pagina > 1 || ocultos > 0 ? "Ningún movimiento coincide." : "Aún no hay movimientos. Registra tu primer gasto o ingreso."}</p>
       )}
     </>
   );

@@ -15,7 +15,7 @@ export type Ids = Record<
   | "cuenta" | "apartado" | "inversion" | "deuda"
   | "cuentaLibre" | "apartadoLibre" | "inversionLibre" | "deudaLibre"
   | "tarjeta" | "estadoCuenta" | "servicio" | "nomina" | "recibo" | "meta" | "presupuesto" | "concepto"
-  | "regla" | "corte" | "planeada" | "gasto" | "gastoRevertido" | "reversion" | "cuentaPorCobrar"
+  | "regla" | "corte" | "planeada" | "gasto" | "gastoRevertido" | "gastoTarjeta" | "compraMeses" | "reversion" | "cuentaPorCobrar"
   | "snapshot" | "snapshotLibre",
   string
 >;
@@ -70,6 +70,10 @@ export const FILAS: Record<string, (m: Ids) => Fila> = {
   aviso_estado_cuenta: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, estado_cuenta_tarjeta_id: m.estadoCuenta, tipo_aviso: "Vencido", falta_minimo: "0",
   }),
+  compra_meses: (m) => ({
+    id: randomUUID(), perfil_id: m.perfil, deuda_id: m.deuda, descripcion: "Pantalla", monto_total: "100", meses: 3, fecha: "2027-01-14",
+  }),
+  compra_meses_mensualidad: (m) => ({ compra_meses_id: m.compraMeses, numero: 2, perfil_id: m.perfil, fecha_corte: "2027-02-28", monto: "33.33" }),
   servicio: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, proveedor_id: m.contraparte, nombre: "Internet", tipo: "Internet",
     fecha_pago: "2027-01-15", periodicidad: "Mensual", importe_actual: "549", necesidad: "Importante",
@@ -219,6 +223,11 @@ export async function crearMundo(sql: Sql): Promise<Mundo> {
     // Gasto revertido por completo y sin corregir.
     await alta("transaccion", "gastoRevertido", confirmado);
     await insertar(t, "transaccion", { ...reversion(m), transaccion_revertida_id: m.gastoRevertido, monto_real: "100" });
+
+    // Compra a meses en la tarjeta, sin movimiento, y un gasto que podría ser otra.
+    await alta("transaccion", "gastoTarjeta", { ...confirmado, producto_origen_id: m.deuda });
+    await alta("compra_meses", "compraMeses");
+    await alta("compra_meses_mensualidad", undefined, { numero: 1 });
 
     await alta("corte_liquidacion_miembro", undefined, { miembro_id: m.miembro });
     await alta("corte_obligacion");

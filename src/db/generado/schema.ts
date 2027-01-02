@@ -107,6 +107,28 @@ export const categoria = pgTable("categoria", {
 	claveBase: text("clave_base"),
 });
 
+export const compraMeses = pgTable("compra_meses", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	deudaId: uuid("deuda_id").notNull(),
+	transaccionId: uuid("transaccion_id"),
+	descripcion: text(),
+	montoTotal: numeric("monto_total", { precision: 19, scale:  4 }).notNull(),
+	meses: smallint().notNull(),
+	mensualidadesPrevias: smallint("mensualidades_previas").default(0).notNull(),
+	fecha: date().notNull(),
+	fechaCancelacion: date("fecha_cancelacion"),
+	fechaRegistro: timestamp("fecha_registro", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
+export const compraMesesMensualidad = pgTable("compra_meses_mensualidad", {
+	compraMesesId: uuid("compra_meses_id").notNull(),
+	numero: smallint().notNull(),
+	perfilId: uuid("perfil_id").notNull(),
+	fechaCorte: date("fecha_corte").notNull(),
+	monto: numeric({ precision: 19, scale:  4 }).notNull(),
+});
+
 export const conceptoPresupuestal = pgTable("concepto_presupuestal", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	perfilId: uuid("perfil_id").notNull(),
@@ -226,6 +248,10 @@ export const deuda = pgTable("deuda", {
 	diaCorte: smallint("dia_corte"),
 	diaLimitePago: smallint("dia_limite_pago"),
 	limiteCredito: numeric("limite_credito", { precision: 19, scale:  4 }),
+	cicloDias: smallint("ciclo_dias"),
+	corteReferencia: date("corte_referencia"),
+	diasParaPagar: smallint("dias_para_pagar"),
+	pagadoAntes: numeric("pagado_antes", { precision: 19, scale:  4 }).default('0').notNull(),
 });
 
 export const estadoCuentaTarjeta = pgTable("estado_cuenta_tarjeta", {
@@ -244,6 +270,8 @@ export const estadoCuentaTarjeta = pgTable("estado_cuenta_tarjeta", {
 	saldoBancoAlCorte: numeric("saldo_banco_al_corte", { precision: 19, scale:  4 }),
 	estado: estadoEstadoCuenta().default('Estimado').notNull(),
 	fechaConfirmacion: timestamp("fecha_confirmacion", { withTimezone: true, mode: 'string' }),
+	mensualidadesPeriodo: numeric("mensualidades_periodo", { precision: 19, scale:  4 }).default('0').notNull(),
+	mesesPorVencer: numeric("meses_por_vencer", { precision: 19, scale:  4 }).default('0').notNull(),
 });
 
 export const etiqueta = pgTable("etiqueta", {

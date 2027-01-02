@@ -12,6 +12,15 @@ export function opcional(valor: string | null | undefined, campo: string, maximo
   return valor?.trim() ? obligatorio(valor, campo, maximo) : null;
 }
 
+/** Un número entero entre `minimo` y `maximo`. */
+export function leerEntero(valor: string | undefined, campo: string, maximo: number, minimo = 1): number {
+  const texto = (valor ?? "").trim();
+  if (!texto) throw new ErrorSif(`Falta ${campo}.`);
+  const n = /^\d{1,4}$/.test(texto) ? Number(texto) : -1;
+  if (n < minimo || n > maximo) throw new ErrorSif(`Revisa ${campo}: debe ser un número del ${minimo} al ${maximo}.`);
+  return n;
+}
+
 export const esUuid = (valor: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(valor);
 
 /** Para buscar sin distinguir mayúsculas ni acentos (RT-06); igual que sif.normalizar_nombre, la ñ no es n. */

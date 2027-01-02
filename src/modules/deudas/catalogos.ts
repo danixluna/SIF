@@ -1,4 +1,4 @@
-/** Nombres en pantalla de los catálogos de deudas (Domain_v0.23, Deuda). Sin dependencias del servidor. */
+/** Nombres en pantalla de los catálogos de deudas (Domain_v0.24, Deuda). Sin dependencias del servidor. */
 import type { deuda } from "@/db/generado/schema";
 
 export type TipoDeuda = (typeof deuda.$inferSelect)["tipo"];

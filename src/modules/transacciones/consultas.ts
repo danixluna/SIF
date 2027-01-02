@@ -3,9 +3,10 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import { cuentaPorCobrar, transaccion } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import type { Moneda } from "@/lib/dinero";
-import { esFecha } from "@/lib/fechas";
+import { esFecha, hoy as hoyEs } from "@/lib/fechas";
 import { esUuid } from "@/lib/texto";
 import { opcionesContraparte } from "@/modules/contrapartes/contrapartes";
+import { comprasMeses } from "@/modules/deudas/comprasMeses";
 import { arbolCategorias } from "@/modules/perfil-miembros/categorias";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
 import { repartoDe, repartoPredeterminado } from "@/modules/reparto/reglas";
@@ -18,9 +19,10 @@ type Ambito = keyof typeof AMBITOS;
 /** Un apartado lleva el nombre de su cuenta: "BBVA › Viaje". Espera vw_producto_saldo con ese alias. */
 const nombreProducto = (s: SQL) => sql`(SELECT COALESCE(cp.nombre || ' › ', '') || ${s}.nombre FROM (SELECT 1) uno LEFT JOIN cuenta cp ON cp.perfil_id = ${s}.perfil_id AND cp.id = ${s}.cuenta_padre_id)`;
 
-/** Lo ya revertido de `t`, en la moneda de su monto (I-1). */
-const REVERTIDO = sql`COALESCE((SELECT sum(sif.importe_revertido(z.moneda, z.monto_real, z.monto_destino, t.moneda, 'real')) FROM transaccion z
-  WHERE z.perfil_id = t.perfil_id AND z.transaccion_revertida_id = t.id AND z.estado_transaccion = 'Confirmada'), 0)`;
+/** Lo ya revertido de `t` (I-1): en la moneda de su monto o, del lado `destino`, en la de llegada. `solo` limita qué reversiones (`z`) cuentan. */
+const revertido = (lado: "real" | "destino" = "real", solo = sql`true`) => sql`COALESCE((SELECT sum(sif.importe_revertido(z.moneda, z.monto_real, z.monto_destino, t.moneda, ${sql.raw(`'${lado}'`)})) FROM transaccion z
+  WHERE z.perfil_id = t.perfil_id AND z.transaccion_revertida_id = t.id AND z.estado_transaccion = 'Confirmada' AND ${solo}), 0)`;
+const REVERTIDO = revertido();
 
 export interface OpcionProducto {
   id: string;
@@ -32,6 +34,9 @@ export interface OpcionProducto {
   /** El último ajuste ya incluye lo que pasó antes de esa fecha. */
   ultimoAjuste: string | null;
   activo: boolean;
+  esTarjeta: boolean;
+  /** Una deuda pagada que no es tarjeta: ya no se ofrece para movimientos nuevos. */
+  liquidada: boolean;
   /** En una deuda, lo que se debe. */
   saldo: string;
 }
@@ -39,12 +44,14 @@ export interface OpcionProducto {
 export async function opcionesProducto(db: Db, perfilId: string): Promise<OpcionProducto[]> {
   const filas = await db.execute(sql`
     SELECT s.producto_id::text AS id, ${nombreProducto(sql`s`)} AS nombre, s.tipo_producto AS tipo, s.moneda, s.estado <> 'Inactivo' AS activo, s.saldo::text,
+           d.tipo IS NOT DISTINCT FROM 'TarjetaCredito' AS "esTarjeta", s.estado = 'Liquidada' AND s.saldo = 0 AND d.tipo <> 'TarjetaCredito' AS liquidada,
            (SELECT json_agg(t.miembro_id) FROM producto_titular t WHERE t.perfil_id = s.perfil_id AND t.producto_id = COALESCE(s.cuenta_padre_id, s.producto_id)) AS titulares,
            (SELECT max(t.fecha_real)::text FROM transaccion t
              WHERE t.perfil_id = s.perfil_id AND t.tipo = 'Ajuste' AND t.transaccion_revertida_id IS NULL
                AND t.monto_real > ${REVERTIDO}
                AND s.producto_id IN (t.producto_origen_id, t.producto_destino_id)) AS "ultimoAjuste"
       FROM vw_producto_saldo s
+      LEFT JOIN deuda d ON d.perfil_id = s.perfil_id AND d.id = s.producto_id
      WHERE s.perfil_id = ${perfilId}
      ORDER BY s.estado = 'Inactivo', sif.normalizar_nombre(${nombreProducto(sql`s`)}), s.producto_id`);
   return [...(filas as unknown as OpcionProducto[])];
@@ -64,11 +71,14 @@ export async function opcionesCategoria(db: Db, perfilId: string) {
   );
 }
 
-/** Lo que necesita el formulario de alta (HU-01, HU-07 y HU-11). Solo ofrece lo activo (RT-02, regla 4). */
-export async function opcionesMovimiento(db: Db, perfilId: string) {
+/**
+ * Lo que necesita el formulario de alta (HU-01, HU-07 y HU-11). Solo ofrece lo activo (RT-02, regla 4) y lo que aún se debe;
+ * `usados` son los productos del movimiento que se corrige, que se ofrecen aunque sean una deuda liquidada.
+ */
+export async function opcionesMovimiento(db: Db, perfilId: string, usados: (string | null)[] = []) {
   const miembros = (await listarMiembros(db, perfilId)).filter((m) => m.estado === "Activo");
   return {
-    productos: (await opcionesProducto(db, perfilId)).filter((p) => p.activo),
+    productos: (await opcionesProducto(db, perfilId)).filter((p) => p.activo && (!p.liquidada || usados.includes(p.id))),
     categorias: (await opcionesCategoria(db, perfilId)).filter((c) => c.activa),
     tarjetas: (await listarTarjetas(db, perfilId)).filter((t) => t.estado === "Activo").map((t) => ({ id: t.id, nombre: nombreTarjeta(t), productoId: t.productoId })),
     miembros: miembros.map((m) => ({ id: m.id, nombre: m.nombre, principal: m.rol === "Principal" })),
@@ -96,6 +106,8 @@ export interface FiltroMovimientos {
   miembro?: string;
   ambito?: string;
   vinculo?: string;
+  /** Muestra también lo corregido y lo deshecho, con sus montos originales. */
+  correcciones?: boolean;
   pagina?: number;
 }
 
@@ -147,11 +159,26 @@ const UNIONES = sql`
   LEFT JOIN miembro r           ON r.perfil_id = t.perfil_id AND r.id = t.responsable_miembro_id`;
 
 /**
+ * Sin las correcciones, la lista muestra cada movimiento como quedó y suma lo mismo que completa:
+ * - Una reversión solo se ve si es dinero que de verdad regresó (Ingreso o Gasto). Un Ajuste o una Transferencia invertida
+ *   se descuentan del original, que no se ve si queda en cero.
+ * - De un movimiento corregido solo se ve el que tomó su lugar, que ya trae descontadas sus devoluciones.
+ */
+const SE_DESCUENTA = (z: SQL) => sql`${z}.tipo IN ('Ajuste', 'Transferencia')`;
+const NETO = sql`(t.monto_real - ${revertido("real", SE_DESCUENTA(sql`z`))})`;
+const NETO_DESTINO = sql`(t.monto_destino - ${revertido("destino", SE_DESCUENTA(sql`z`))})`;
+const VIGENTE = sql`(
+  NOT EXISTS (SELECT 1 FROM transaccion n WHERE n.perfil_id = t.perfil_id AND n.transaccion_corregida_id = COALESCE(t.transaccion_revertida_id, t.id) AND n.estado_transaccion <> 'Anulada')
+  AND CASE WHEN t.transaccion_revertida_id IS NOT NULL THEN NOT ${SE_DESCUENTA(sql`t`)}
+           ELSE t.estado_transaccion <> 'Confirmada' OR ${NETO} > 0 OR COALESCE(${NETO_DESTINO}, 0) > 0 END)`;
+
+/**
  * HU-08: del más reciente al más antiguo. La fecha es la real o, si sigue planeada, la esperada.
  * Una cuenta incluye sus apartados, y una categoría, sus subcategorías. Un filtro que no se entiende se ignora.
  * De un miembro: los ingresos y gastos donde tiene parte, y las transferencias y ajustes de sus productos.
+ * `ocultos` cuenta lo que coincide y solo se ve con `correcciones`.
  */
-export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovimientos = {}): Promise<{ filas: MovimientoListado[]; total: number }> {
+export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovimientos = {}): Promise<{ filas: MovimientoListado[]; total: number; ocultos: number }> {
   const id = (v?: string) => (v && esUuid(v) ? v : undefined);
   const [producto, tarjeta, categoria, miembro] = [id(f.producto), id(f.tarjeta), id(f.categoria), id(f.miembro)];
   const fecha = sql`COALESCE(t.fecha_real, t.fecha_esperada)`;
@@ -179,17 +206,27 @@ export async function listarMovimientos(db: Db, perfilId: string, f: FiltroMovim
       : undefined,
   ].filter((c) => c !== undefined);
   // `elegidos` se calcula una sola vez, para contar y para la página. OFFSET 0 evita que la parte se calcule dos veces por fila.
+  // Sin las correcciones, el monto es lo que queda, y "deshecho" habla solo de las devoluciones que sí se ven.
+  const comoQuedo = f.correcciones
+    ? sql``
+    : sql`, CASE WHEN t.estado_transaccion = 'Confirmada' AND t.transaccion_revertida_id IS NULL THEN
+        jsonb_build_object('monto', ${NETO}::text, 'montoDestino', ${NETO_DESTINO}::text,
+          'deshecho', (SELECT CASE WHEN q.v = 0 THEN NULL WHEN q.v = ${NETO} THEN 'todo' ELSE 'parte' END FROM (SELECT ${revertido("real", sql`NOT ${SE_DESCUENTA(sql`z`)}`)} AS v) q)) END AS quedo`;
+  type Fila = MovimientoListado & { total: number; ocultos: number; quedo?: Pick<MovimientoListado, "monto" | "montoDestino" | "deshecho"> | null };
   const filas = (await db.execute(sql`
     WITH elegidos AS MATERIALIZED (
-      SELECT t.id, ${fecha} AS orden, t.fecha_registro, p.parte
+      SELECT t.id, ${fecha} AS orden, t.fecha_registro, p.parte, ${VIGENTE} AS vigente
         FROM transaccion t ${UNIONES}
         CROSS JOIN LATERAL (SELECT ${parte} AS parte OFFSET 0) p
        WHERE ${sql.join(condiciones, sql` AND `)})
-    SELECT ${COLUMNAS}, e.parte::text AS parte, (SELECT count(*) FROM elegidos)::int AS total
-      FROM (SELECT * FROM elegidos ORDER BY orden DESC, fecha_registro DESC, id LIMIT ${POR_PAGINA} OFFSET ${(Math.max(1, f.pagina ?? 1) - 1) * POR_PAGINA}) e
-      JOIN transaccion t ON t.perfil_id = ${perfilId} AND t.id = e.id ${UNIONES}
-     ORDER BY e.orden DESC, e.fecha_registro DESC, e.id`)) as unknown as (MovimientoListado & { total: number })[];
-  return { filas: [...filas], total: filas[0]?.total ?? 0 };
+    SELECT ${COLUMNAS}, e.parte::text AS parte, n.total, n.ocultos ${comoQuedo}
+      FROM (SELECT count(*) FILTER (WHERE ${f.correcciones ? sql`true` : sql`vigente`})::int AS total, count(*) FILTER (WHERE NOT vigente)::int AS ocultos FROM elegidos) n
+      LEFT JOIN (SELECT * FROM elegidos ${f.correcciones ? sql`` : sql`WHERE vigente`} ORDER BY orden DESC, fecha_registro DESC, id LIMIT ${POR_PAGINA} OFFSET ${(Math.max(1, f.pagina ?? 1) - 1) * POR_PAGINA}) e ON true
+      LEFT JOIN transaccion t ON t.perfil_id = ${perfilId} AND t.id = e.id ${UNIONES}
+     ORDER BY e.orden DESC, e.fecha_registro DESC, e.id`)) as unknown as Fila[];
+  // Siempre viene al menos un renglón, con los totales; sin Id si la página está vacía.
+  const { total, ocultos } = filas[0]!;
+  return { filas: filas.filter((m) => m.id).map(({ quedo, ...m }) => ({ ...m, ...quedo })), total, ocultos };
 }
 
 /** Los valores llegan como texto, también los montos. */
@@ -216,7 +253,7 @@ export async function cobrosVigentes(db: Db, perfilId: string, gastoId: string) 
 }
 
 /** HU-09: quién pagó, de quién es, qué se debe, qué saldos cambió y su historia. */
-export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
+export async function detalleMovimiento(db: Db, perfilId: string, id: string, hoy: string = hoyEs()) {
   if (!esUuid(id)) return null;
   const [base] = (await db.execute(sql`
     SELECT ${COLUMNAS}, NULL AS parte, COALESCE(o.tipo_producto, d.tipo_producto) AS "tipoProducto"
@@ -228,6 +265,8 @@ export async function detalleMovimiento(db: Db, perfilId: string, id: string) {
   return {
     ...base,
     fila: t!,
+    /** Si fue a meses, su plan (T-1). */
+    aMeses: (await comprasMeses(db, perfilId, { transaccionId: id }, hoy))[0],
     tarjeta: (await consulta<Parameters<typeof nombreTarjeta>[0] & { usa: string }>(sql`
       SELECT x.alias, x.tipo_tarjeta AS tipo, x.modalidad, x.terminacion, m.nombre AS usa FROM tarjeta x
         JOIN miembro m ON m.perfil_id = x.perfil_id AND m.id = x.titular_miembro_id
