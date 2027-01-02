@@ -1,10 +1,11 @@
 /** Consultas de productos: todo en un solo lugar (EP-3 HU-11) y el detalle de una cuenta (HU-07). */
 import { and, eq, sql } from "drizzle-orm";
-import { cuenta, institucionFinanciera, miembro, producto, productoTitular, vwCuentaSaldoDisponible } from "@/db/generado/schema";
+import { cuenta, institucionFinanciera, producto, vwCuentaSaldoDisponible } from "@/db/generado/schema";
 import type { Db } from "@/db/tipos";
 import type { Moneda } from "@/lib/dinero";
 import { esUuid } from "@/lib/texto";
 import { tipoCambioEn } from "./tipoCambio";
+import { titularesDe } from "./titulares";
 
 export interface ProductoListado {
   id: string;
@@ -91,12 +92,7 @@ export async function detalleCuenta(db: Db, perfilId: string, id: string) {
     .leftJoin(institucionFinanciera, eq(institucionFinanciera.id, cuenta.institucionFinancieraId))
     .where(and(eq(cuenta.perfilId, perfilId), eq(cuenta.id, id)));
   if (!fila) return null;
-  const titulares = await db
-    .select({ id: miembro.id, nombre: miembro.nombre, porcentaje: productoTitular.porcentaje })
-    .from(productoTitular)
-    .innerJoin(miembro, and(eq(miembro.perfilId, productoTitular.perfilId), eq(miembro.id, productoTitular.miembroId)))
-    .where(and(eq(productoTitular.perfilId, perfilId), eq(productoTitular.productoId, id)))
-    .orderBy(miembro.rol, miembro.nombre);
+  const titulares = await titularesDe(db, perfilId, id);
   const apartados = (await db.execute(sql`
     SELECT producto_id::text AS id, nombre, estado, saldo::text FROM vw_producto_saldo
      WHERE perfil_id = ${perfilId} AND cuenta_padre_id = ${id} ORDER BY sif.normalizar_nombre(nombre), producto_id`)) as unknown as {

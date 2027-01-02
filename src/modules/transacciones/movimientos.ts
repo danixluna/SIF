@@ -44,6 +44,10 @@ export interface NuevoMovimiento extends Contexto {
   deQuien?: string;
   /** Compartido: cómo se reparte solo este (EP-12 HU-02). Sin él, el reparto predeterminado. */
   reparto?: RepartoPropio;
+  /** Pago a una deuda: se paga más de lo que se debe a propósito, y queda saldo a favor (P-04). */
+  sobrepago?: boolean;
+  /** Cargo de una deuda que ya estaba en su saldo inicial: no mueve saldos (P-03). Solo lo usa EP-4 HU-08. */
+  soloReferencia?: boolean;
   /** Gasto: lo que deben terceros (EP-12 HU-03). */
   porCobrar?: { /** Al corregir, la cuenta por cobrar de donde viene el renglón. */ de?: string; contraparte: ContraparteElegida; monto: string; fechaCompromiso?: string; notas?: string }[];
 }
@@ -139,7 +143,7 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
   const producto = await leerProducto(db, perfilId, datos.productoId, tipo === "Transferencia" ? "Elige de dónde sale el dinero." : "Elige la cuenta.");
   const montoReal = leerMontoPositivo(datos.monto, "el monto");
   const fechaReal = exigirFechaPasada(datos.fecha, hoy);
-  const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal };
+  const fila: NuevaTransaccion = { ...leerContexto(datos), perfilId, estadoTransaccion: "Confirmada", tipo, moneda: producto.moneda, montoReal, fechaReal, soloReferencia: datos.soloReferencia ?? false };
   let porCobrar: Awaited<ReturnType<typeof leerPorCobrar>> = [];
   let reparto: FilaReparto[] | undefined;
 
@@ -178,9 +182,18 @@ export async function prepararMovimiento(db: Db, perfilId: string, datos: NuevoM
   return { fila, porCobrar, reparto };
 }
 
+/** P-04: pagar más de lo que se debe se acepta solo si la persona lo confirma. */
+async function exigirSinSobrepago(db: Db, perfilId: string, fila: NuevaTransaccion): Promise<void> {
+  const [d] = (await db.execute(sql`
+    SELECT d.nombre, d.saldo_pendiente::text AS saldo, p.moneda FROM deuda d JOIN producto p ON p.perfil_id = d.perfil_id AND p.id = d.id
+     WHERE d.perfil_id = ${perfilId} AND d.id = ${fila.productoDestinoId}::uuid AND d.saldo_pendiente < ${fila.montoDestino ?? fila.montoReal}::numeric`)) as unknown as { nombre: string; saldo: string; moneda: Moneda }[];
+  if (d) throw new ErrorSif(`Ese pago es más de lo que se debe en ${d.nombre}: ${formatearMonto(d.saldo, d.moneda)}. Si es correcto, marca que quieres dejar saldo a favor.`);
+}
+
 /** HU-01, HU-07 y HU-11. Devuelve el Id y, si hace falta, un aviso. */
 export async function registrarMovimiento(db: Db, perfilId: string, datos: NuevoMovimiento, hoy: string): Promise<{ id: string; monto: string; moneda: Moneda; aviso?: string }> {
   const { fila, porCobrar, reparto } = await prepararMovimiento(db, perfilId, datos, hoy);
+  if (fila.tipo === "Transferencia" && !datos.sobrepago) await exigirSinSobrepago(db, perfilId, fila);
   const id = await registrarTransaccion(db, fila, { reparto, cuentasPorCobrar: porCobrar.map(({ de: _, ...c }) => c) });
   return { id, monto: fila.montoReal!, moneda: fila.moneda!, aviso: fila.productoOrigenId ? await avisoDisponible(db, perfilId, fila.productoOrigenId) : undefined };
 }

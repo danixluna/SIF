@@ -8,10 +8,12 @@ const VARIOS = "varios";
 
 /** HU-01: de una persona al 100 %, o mancomunada con el reparto predeterminado como propuesta. */
 export function CamposTitulares({
+  etiqueta = "De quién es",
   miembros,
   actuales,
   propuesta,
 }: {
+  etiqueta?: string;
   miembros: { id: string; nombre: string; principal: boolean }[];
   /** Porcentaje de cada titular de hoy, al editar. */
   actuales?: Record<string, string>;
@@ -24,7 +26,7 @@ export function CamposTitulares({
     <>
       <Seleccion
         id="titular"
-        etiqueta="De quién es"
+        etiqueta={etiqueta}
         value={quien}
         onChange={(e) => setQuien(e.target.value)}
         opciones={[...miembros.map((m): [string, string] => [m.id, m.nombre]), ...(miembros.length > 1 ? [[VARIOS, "De varias personas (mancomunada)"] as [string, string]] : [])]}

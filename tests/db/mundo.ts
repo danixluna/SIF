@@ -55,9 +55,9 @@ export const FILAS: Record<string, (m: Ids) => Fila> = {
   producto_titular: (m) => ({ producto_id: m.cuenta, miembro_id: m.miembroLibre, perfil_id: m.perfil, porcentaje: "50" }),
   cuenta: (m) => ({ id: m.cuentaLibre, perfil_id: m.perfil, nombre: `Cuenta ${randomUUID()}`, tipo_cuenta: "Efectivo" }),
   apartado: (m) => ({ id: m.apartadoLibre, perfil_id: m.perfil, cuenta_padre_id: m.cuenta, nombre: `Viaje ${randomUUID()}` }),
-  inversion: (m) => ({ id: m.inversionLibre, perfil_id: m.perfil, nombre: "CETES", tipo: "CETES" }),
+  inversion: (m) => ({ id: m.inversionLibre, perfil_id: m.perfil, nombre: `CETES ${randomUUID()}`, tipo: "CETES" }),
   deuda: (m) => ({
-    id: m.deudaLibre, perfil_id: m.perfil, contraparte_id: m.contraparte, nombre: "TDC", tipo: "TarjetaCredito", monto_original: "0",
+    id: m.deudaLibre, perfil_id: m.perfil, contraparte_id: m.contraparte, nombre: `TDC ${randomUUID()}`, tipo: "TarjetaCredito", monto_original: "0",
   }),
   tarjeta: (m) => ({
     id: randomUUID(), perfil_id: m.perfil, producto_id: m.cuenta, titular_miembro_id: m.miembro,

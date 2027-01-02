@@ -12,7 +12,7 @@ export const metadata = { title: "Registrar movimiento" };
 
 /** EP-10 HU-01, HU-05, HU-07 y HU-11; EP-12 HU-03. */
 export default async function PaginaNuevoMovimiento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { tipo, cuenta } = await searchParams;
+  const { tipo, cuenta, destino } = await searchParams;
   const datos = await conPerfil((db, p) => opcionesMovimiento(db, p.id));
   return (
     <>
@@ -27,7 +27,8 @@ export default async function PaginaNuevoMovimiento({ searchParams }: { searchPa
           tiposContraparte={opciones(TIPOS_CONTRAPARTE)}
           hoy={hoy()}
           tipoInicial={tipo && Object.hasOwn(TIPOS, tipo) ? (tipo as Tipo) : "Gasto"}
-          cuentaInicial={datos.productos.find((p) => p.id === cuenta)?.id ?? (datos.productos.length === 1 ? datos.productos[0]!.id : "")}
+          destinoInicial={datos.productos.find((p) => p.id === destino)?.id}
+          cuentaInicial={datos.productos.find((p) => p.id === cuenta)?.id ?? (datos.productos.length === 1 && !destino ? datos.productos[0]!.id : "")}
         />
       ) : (
         <div className="grid justify-items-start gap-3">

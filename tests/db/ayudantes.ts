@@ -74,7 +74,7 @@ export async function crearInversion(sql: Sql, p: Perfil): Promise<string> {
     await tx`INSERT INTO producto (id, perfil_id, tipo_producto, moneda, titularidad)
              VALUES (${id}, ${p.perfilId}, 'Inversion', 'MXN', 'Individual')`;
     await tx`INSERT INTO inversion (id, perfil_id, nombre, tipo, capital_invertido, valor_actual)
-             VALUES (${id}, ${p.perfilId}, 'CETES A', 'CETES', 48000, 0)`;
+             VALUES (${id}, ${p.perfilId}, ${`CETES ${id}`}, 'CETES', 48000, 0)`;
     await tx`INSERT INTO producto_titular (producto_id, miembro_id, perfil_id, porcentaje)
              VALUES (${id}, ${p.a}, ${p.perfilId}, 100)`;
   });

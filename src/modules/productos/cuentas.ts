@@ -10,17 +10,19 @@ import { ErrorSif } from "@/lib/errores";
 import { exigirFechaPasada } from "@/lib/fechas";
 import { esUuid, obligatorio } from "@/lib/texto";
 import { registrarTransaccion } from "@/modules/transacciones/confirmarTransaccion";
-import { guardarTitulares, prepararTitulares } from "./titulares";
+import { cambiarTitulares, guardarTitulares, prepararTitulares } from "./titulares";
 
 export type TipoCuenta = (typeof cuenta.$inferSelect)["tipoCuenta"];
 export const TIPOS_CUENTA: Record<TipoCuenta, string> = { Bancaria: "Bancaria", BilleteraDigital: "Billetera digital", Efectivo: "Efectivo" };
+
+const ESE: Record<(typeof producto.$inferSelect)["tipoProducto"], string> = { Cuenta: "Esa cuenta", Apartado: "Ese apartado", Inversion: "Esa inversión", Deuda: "Esa deuda" };
 
 /** Bloquea el producto y comprueba que exista y sea del tipo esperado. */
 export async function obtenerProducto(db: Db, perfilId: string, id: string, tipos: (typeof producto.$inferSelect)["tipoProducto"][]) {
   const [fila] = esUuid(id)
     ? await db.select().from(producto).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id), inArray(producto.tipoProducto, tipos))).for("update")
     : [];
-  if (!fila) throw new ErrorSif(`${tipos[0] === "Cuenta" ? "Esa cuenta" : "Ese apartado"} no existe en tu perfil.`);
+  if (!fila) throw new ErrorSif(`${ESE[tipos[0]!]} no existe en tu perfil.`);
   return fila;
 }
 
@@ -69,28 +71,16 @@ export async function crearCuenta(db: Db, perfilId: string, datos: NuevaCuenta, 
   return id;
 }
 
-/** HU-02. Cambiar titulares corrige un error de captura: no tiene vigencia y queda en la bitácora (P-15). */
+/** HU-02. */
 export async function editarCuenta(db: Db, perfilId: string, id: string, datos: Pick<NuevaCuenta, "nombre" | "institucionId" | "titulares">): Promise<void> {
   const p = await obtenerProducto(db, perfilId, id, ["Cuenta"]);
   if (p.estado !== "Activo") throw new ErrorSif("Reactiva la cuenta antes de editarla.");
   const [c] = await db.select({ tipo: cuenta.tipoCuenta }).from(cuenta).where(eq(cuenta.id, id));
-  const { titularidad, filas } = await prepararTitulares(db, perfilId, datos.titulares);
   await db
     .update(cuenta)
     .set({ nombre: obligatorio(datos.nombre, "el nombre de la cuenta", 60), institucionFinancieraId: institucionDe(c!.tipo, datos.institucionId) })
     .where(and(eq(cuenta.perfilId, perfilId), eq(cuenta.id, id)));
-  const actuales = await db
-    .select({ miembroId: productoTitular.miembroId, porcentaje: productoTitular.porcentaje })
-    .from(productoTitular)
-    .where(and(eq(productoTitular.perfilId, perfilId), eq(productoTitular.productoId, id)));
-  const firma = (t: typeof filas) => t.map((f) => `${f.miembroId}:${f.porcentaje}`).sort().join();
-  if (firma(actuales) === firma(filas)) return; // sin cambios no se reemplazan, para no ensuciar la bitácora
-  // Un apartado hereda la titularidad de su cuenta.
-  await db
-    .update(producto)
-    .set({ titularidad })
-    .where(and(eq(producto.perfilId, perfilId), sql`(${producto.id} = ${id} OR ${producto.id} IN (SELECT a.id FROM apartado a WHERE a.perfil_id = ${perfilId} AND a.cuenta_padre_id = ${id}))`));
-  await guardarTitulares(db, perfilId, id, filas);
+  await cambiarTitulares(db, perfilId, id, datos.titulares);
 }
 
 export interface Rendimiento {
@@ -136,9 +126,9 @@ export async function configurarRendimiento(db: Db, perfilId: string, id: string
   await db.update(cuenta).set(valores).where(and(eq(cuenta.perfilId, perfilId), eq(cuenta.id, id)));
 }
 
-/** HU-03 para una cuenta o un apartado. Con saldo o con apartados activos la base lo rechaza (P-09). */
+/** HU-03 para una cuenta, un apartado o una inversión. Una deuda no se desactiva: se liquida. Con saldo o con apartados activos la base lo rechaza (P-09). */
 export async function desactivarProducto(db: Db, perfilId: string, id: string): Promise<void> {
-  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado"]);
+  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion"]);
   await db.update(producto).set({ estado: "Inactivo" }).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id)));
   await db
     .update(tarjeta)
@@ -148,13 +138,13 @@ export async function desactivarProducto(db: Db, perfilId: string, id: string): 
 
 /** HU-03. Las tarjetas de la cuenta se reactivan una por una. */
 export async function reactivarProducto(db: Db, perfilId: string, id: string): Promise<void> {
-  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado"]);
+  await obtenerProducto(db, perfilId, id, ["Cuenta", "Apartado", "Inversion"]);
   const inactivos = await db
     .select({ nombre: miembro.nombre })
     .from(productoTitular)
     .innerJoin(miembro, and(eq(miembro.perfilId, productoTitular.perfilId), eq(miembro.id, productoTitular.miembroId)))
     .where(and(eq(productoTitular.perfilId, perfilId), eq(productoTitular.productoId, id), eq(miembro.estado, "Inactivo")));
-  if (inactivos.length > 0) throw new ErrorSif(`Primero reactiva como miembro a ${inactivos.map((m) => m.nombre).join(" y ")}, que es titular de esta cuenta.`);
+  if (inactivos.length > 0) throw new ErrorSif(`Primero reactiva como miembro a ${inactivos.map((m) => m.nombre).join(" y ")}, que es titular.`);
   await db.update(producto).set({ estado: "Activo" }).where(and(eq(producto.perfilId, perfilId), eq(producto.id, id)));
 }
 

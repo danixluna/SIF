@@ -42,6 +42,7 @@ const leerMovimiento = (datos: FormData): NuevoMovimiento => ({
   contraparte: leerContraparte(datos, "contraparte"),
   deQuien: texto(datos, "de_quien"),
   reparto: leerReparto(datos),
+  sobrepago: datos.has("sobrepago"),
   porCobrar: datos.getAll("cxc").map((n) => ({
     de: texto(datos, `cxc${n}_de`),
     contraparte: leerContraparte(datos, `cxc${n}`),

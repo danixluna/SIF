@@ -7,7 +7,7 @@ import { Cifras, Monto } from "@/components/monto";
 import { Seccion } from "@/components/seccion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { esCero, formatearMonto } from "@/lib/dinero";
+import { esCero, esNegativo, formatearMonto, sinSigno } from "@/lib/dinero";
 import { fechaLarga, hoy } from "@/lib/fechas";
 import { conPerfil } from "@/lib/sesion";
 import { listarMiembros } from "@/modules/perfil-miembros/miembros";
@@ -18,6 +18,9 @@ import { tipoCambio } from "./acciones";
 export const metadata = { title: "Cuentas" };
 
 const TIPOS: Record<ProductoListado["tipo"], string> = { Cuenta: "Cuenta", Apartado: "Apartado", Inversion: "Inversión", Deuda: "Deuda" };
+
+/** Un apartado se ve dentro de su cuenta. */
+const RUTAS: Record<ProductoListado["tipo"], string> = { Cuenta: "cuentas", Apartado: "cuentas", Inversion: "inversiones", Deuda: "deudas" };
 
 function cifras(t: Totales): [string, string][] {
   const todas: [string, string, boolean?][] = [
@@ -35,15 +38,14 @@ function Producto({ producto: p, apartados }: { producto: ProductoListado; apart
   return (
     <li className="grid gap-2 p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        {p.tipo === "Cuenta" ? (
-          <Enlace href={`/cuentas/${p.id}`} className="min-w-0 break-words text-base font-medium">
-            {p.nombre}
-          </Enlace>
-        ) : (
-          <span className="min-w-0 break-words font-medium">{p.nombre}</span>
-        )}
+        <Enlace href={`/${RUTAS[p.tipo]}/${p.id}`} className="min-w-0 break-words text-base font-medium">
+          {p.nombre}
+        </Enlace>
         {p.estado === "Inactivo" && <Badge variant="outline">Inactiva</Badge>}
-        <Monto valor={p.saldo} moneda={p.moneda} className="ml-auto font-medium" />
+        <span className="ml-auto font-medium">
+          {p.tipo === "Deuda" && <span className="text-sm font-normal text-muted-foreground">{esNegativo(p.saldo) ? "A favor " : "Se debe "}</span>}
+          <Monto valor={p.tipo === "Deuda" ? sinSigno(p.saldo) : p.saldo} moneda={p.moneda} />
+        </span>
       </div>
       <p className="text-sm text-muted-foreground">
         {[TIPOS[p.tipo], p.institucion, p.titulares.length === 1 ? p.titulares[0]!.nombre : p.titulares.map((t) => `${t.nombre} ${t.porcentaje} %`).join(", ")].filter(Boolean).join(" · ")}
@@ -76,7 +78,7 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
   const { productos, totales, hayDolares, tipoCambio: cambio } = resumen;
   // C5: aparte del patrimonio.
   const deben = porCobrar.filter((t) => !esCero(t.pendiente)).map((t) => formatearMonto(t.pendiente, t.moneda)).join(" y ");
-  const visibles = productos.filter((p) => verInactivas || p.estado !== "Inactivo");
+  const visibles = productos.filter((p) => verInactivas || (p.estado !== "Inactivo" && !(p.estado === "Liquidada" && esCero(p.saldo))));
   const inactivos = productos.filter((p) => p.estado === "Inactivo").length;
   const sinInactivas = miembro ? `/cuentas?miembro=${miembro.id}` : "/cuentas";
   return (
@@ -86,6 +88,9 @@ export default async function PaginaCuentas({ searchParams }: { searchParams: Pr
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline">
             <Link href="/cuentas/nueva">Nueva cuenta</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/inversiones/nueva">Nueva inversión</Link>
           </Button>
           {productos.length > 0 && (
             <Button asChild size="sm">
